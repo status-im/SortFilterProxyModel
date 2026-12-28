@@ -1,11 +1,20 @@
 project = SortFilterProxyModel
 
-sourcedirs = .
+sources = index.qdoc \
+          qqmlsortfilterproxymodel.cpp
+sourcedirs = filters \
+             proxyroles \
+             sorters
+headerdirs = .
 
-sources.fileextensions = "*.cpp *.qdoc *.qml"
+sources.fileextensions = "*.cpp *.qdoc"
 headers.fileextensions = "*.h"
 
-outputdir = docs/
+outputdir = build/docs
+
+# Fail on any warning
+warninglimit = 0
+warninglimit.enabled = true
 
 HTML.templatedir = .
 HTML.stylesheets = "offline.css"

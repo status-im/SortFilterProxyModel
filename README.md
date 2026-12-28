@@ -117,7 +117,13 @@ Documentation
 This component is a subclass of [`QSortFilterProxyModel`](https://doc.qt.io/qt-6/qsortfilterproxymodel.html), to use it, you need to set the `sourceModel` property to a [`QAbstractItemModel*`](https://doc.qt.io/qt-6/qabstractitemmodel.html) with correct role names.
 This means you can use it with custom c++ models or `ListModel`, but not with JavaScript models like arrays, integers or object instances.
 
-The complete documentation reference is available here: https://okcerg.github.io/SortFilterProxyModel/
+The complete documentation reference is available here: https://status-im.github.io/SortFilterProxyModel/
+
+It is generated from the sources of the `master` branch. To build it locally, run `qdoc` from Qt 6 in the root of the repository
+and open `build/docs/index.html`:
+```
+qdoc sortfilterproxymodel.qdocconf
+```
 
 Contributing
 ------------
