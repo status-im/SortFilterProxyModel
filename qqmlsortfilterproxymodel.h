@@ -102,6 +102,7 @@ private Q_SLOTS:
     void invalidateFilter();
     void queueInvalidate();
     void invalidate();
+    void resetSortersByPriority();
     void updateRoleNames();
     void updateFilterRole();
     void updateSortRole();
@@ -113,6 +114,7 @@ private Q_SLOTS:
 
 private:
     QVariantMap modelDataMap(const QModelIndex& modelIndex) const;
+    const QList<Sorter*>& sortersByPriority() const;
 
     void onFilterAppended(Filter* filter) override;
     void onFilterRemoved(Filter* filter) override;
@@ -133,6 +135,7 @@ private:
     bool m_ascendingSortOrder = true;
     // false only while the QML engine creates the proxy, between classBegin() and componentComplete()
     bool m_completed = true;
+    mutable QList<Sorter*> m_sortersByPriority; // built when needed, empty after a change
     QHash<int, QByteArray> m_roleNames;
     QHash<int, QPair<ProxyRole*, QString>> m_proxyRoleMap;
     QVector<int> m_proxyRoleNumbers;

@@ -390,6 +390,55 @@ private Q_SLOTS:
         QVERIFY(!recorder.events.isEmpty());
     }
 
+    // The order of the sorters follows every change of the list and of the priorities
+    void sorterPriority()
+    {
+        TestModel source({"id", "a", "b"});
+        source.append({0, 1, 2});
+        source.append({1, 2, 1});
+        source.append({2, 1, 1});
+        source.append({3, 2, 2});
+
+        qqsfpm::RoleSorter sorterA;
+        sorterA.setRoleName("a");
+        qqsfpm::RoleSorter sorterB;
+        sorterB.setRoleName("b");
+
+        const QStringList byAThenB({"2", "0", "1", "3"});
+        const QStringList byBThenA({"2", "1", "0", "3"});
+
+        QQmlSortFilterProxyModel proxy;
+        proxy.setSourceModel(&source);
+        proxy.appendSorter(&sorterA);
+        proxy.appendSorter(&sorterB);
+        QCOMPARE(values(&proxy, "id"), byAThenB);
+
+        sorterB.setPriority(1);
+        QCOMPARE(values(&proxy, "id"), byBThenA);
+
+        // Equal priorities: in the order of the list
+        sorterA.setPriority(1);
+        QCOMPARE(values(&proxy, "id"), byAThenB);
+
+        // A disabled sorter does not invalidate the proxy, but its new priority counts later
+        sorterB.setEnabled(false);
+        QCOMPARE(values(&proxy, "id"), QStringList({"0", "2", "1", "3"}));
+        sorterB.setPriority(2);
+        sorterB.setEnabled(true);
+        QCOMPARE(values(&proxy, "id"), byBThenA);
+
+        proxy.removeSorter(&sorterB);
+        QCOMPARE(values(&proxy, "id"), QStringList({"0", "2", "1", "3"}));
+
+        // Changed while not on the list
+        sorterB.setPriority(0);
+        proxy.appendSorter(&sorterB);
+        QCOMPARE(values(&proxy, "id"), byAThenB);
+
+        proxy.clearSorters();
+        QCOMPARE(values(&proxy, "id"), QStringList({"0", "1", "2", "3"}));
+    }
+
     void removedItems_data()
     {
         QTest::addColumn<QByteArray>("container");

@@ -350,13 +350,7 @@ bool QQmlSortFilterProxyModel::lessThan(const QModelIndex& source_left, const QM
             if (QSortFilterProxyModel::lessThan(source_right, source_left))
                 return !m_ascendingSortOrder;
         }
-        auto sortedSorters = m_sorters;
-        std::stable_sort(sortedSorters.begin(),
-                         sortedSorters.end(),
-                         [] (Sorter* a, Sorter* b) {
-                             return a->priority() > b->priority();
-                         });
-        for(auto sorter : sortedSorters) {
+        for (const auto& sorter : sortersByPriority()) {
             if (sorter->enabled()) {
                 int comparison = sorter->compareRows(source_left, source_right, *this);
                 if (comparison != 0)
@@ -481,6 +475,23 @@ void QQmlSortFilterProxyModel::invalidate()
         QSortFilterProxyModel::invalidate();
 }
 
+const QList<Sorter*>& QQmlSortFilterProxyModel::sortersByPriority() const
+{
+    if (m_sortersByPriority.isEmpty() && !m_sorters.isEmpty()) {
+        m_sortersByPriority = m_sorters;
+        std::stable_sort(m_sortersByPriority.begin(), m_sortersByPriority.end(),
+                         [] (const Sorter* a, const Sorter* b) {
+                             return a->priority() > b->priority();
+                         });
+    }
+    return m_sortersByPriority;
+}
+
+void QQmlSortFilterProxyModel::resetSortersByPriority()
+{
+    m_sortersByPriority.clear();
+}
+
 void QQmlSortFilterProxyModel::updateRoleNames()
 {
     m_roleNames.clear();
@@ -596,18 +607,22 @@ void QQmlSortFilterProxyModel::onSorterAppended(Sorter* sorter)
 {
     if (m_completed)
         sorter->proxyModelCompleted(*this);
+    m_sorterConnections.add(sorter, connect(sorter, &Sorter::priorityChanged, this, &QQmlSortFilterProxyModel::resetSortersByPriority));
     m_sorterConnections.add(sorter, connect(sorter, &Sorter::invalidated, this, &QQmlSortFilterProxyModel::queueInvalidate));
+    resetSortersByPriority();
     queueInvalidate();
 }
 
 void QQmlSortFilterProxyModel::onSorterRemoved(Sorter* sorter)
 {
     Q_UNUSED(sorter)
+    resetSortersByPriority();
     queueInvalidate();
 }
 
 void QQmlSortFilterProxyModel::onSortersCleared()
 {
+    resetSortersByPriority();
     queueInvalidate();
 }
 
