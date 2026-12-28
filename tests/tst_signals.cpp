@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "proxyroles/joinrole.h"
 #include "proxyroles/proxyrole.h"
 #include "qqmlsortfilterproxymodel.h"
+#include "qvariantlessthan.h"
 #include "signalrecorder.h"
 #include "sorters/expressionsorter.h"
 #include "sorters/rolesorter.h"
@@ -1796,6 +1798,25 @@ private Q_SLOTS:
         else
             sorter.setAscendingOrder(false);
         QCOMPARE(shared.use_count(), references);
+    }
+
+    // The shortcuts for common number types give the same result as QVariant::compare
+    void variantLessThan()
+    {
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        const double infinity = std::numeric_limits<double>::infinity();
+        const QVariantList variants = {
+            {}, 0, -1, 1, 2, std::numeric_limits<int>::min(), std::numeric_limits<int>::max(),
+            0LL, -1LL, 3LL, std::numeric_limits<qlonglong>::min(), std::numeric_limits<qlonglong>::max(),
+            0., -0., 1.5, -1.5, nan, infinity, -infinity, 2u, true, "1", "a", QDate(2026, 1, 1)
+        };
+        for (const QVariant& left : variants) {
+            for (const QVariant& right : variants) {
+                QVERIFY2(qqsfpm::lessThan(left, right) == (QVariant::compare(left, right) == QPartialOrdering::Less),
+                         qPrintable(QStringLiteral("%1 %2, %3 %4").arg(left.typeName(), left.toString(),
+                                                                       right.typeName(), right.toString())));
+            }
+        }
     }
 
     void randomized_data()
