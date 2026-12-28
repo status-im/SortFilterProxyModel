@@ -1,5 +1,6 @@
 #include "indexfilter.h"
 #include "qqmlsortfilterproxymodel.h"
+#include <utility>
 
 namespace qqsfpm {
 
@@ -46,12 +47,7 @@ const QVariant& IndexFilter::minimumIndex() const
 
 void IndexFilter::setMinimumIndex(const QVariant& minimumIndex)
 {
-    if (m_minimumIndex == minimumIndex)
-        return;
-
-    m_minimumIndex = minimumIndex;
-    Q_EMIT minimumIndexChanged();
-    invalidate();
+    setRange(minimumIndex, m_maximumIndex);
 }
 
 /*!
@@ -77,11 +73,31 @@ const QVariant& IndexFilter::maximumIndex() const
 
 void IndexFilter::setMaximumIndex(const QVariant& maximumIndex)
 {
-    if (m_maximumIndex == maximumIndex)
+    setRange(m_minimumIndex, maximumIndex);
+}
+
+/*!
+    \qmlmethod void IndexFilter::setRange(int minimumIndex, int maximumIndex)
+
+    Sets \l minimumIndex and \l maximumIndex at once.
+
+    The rows are filtered only once, while setting the properties one after another filters them twice and
+    can accept additional rows in between.
+*/
+// The arguments are copies, because the getters return references to the members changed here
+void IndexFilter::setRange(QVariant minimumIndex, QVariant maximumIndex)
+{
+    const bool minimumChanges = m_minimumIndex != minimumIndex;
+    const bool maximumChanges = m_maximumIndex != maximumIndex;
+    if (!minimumChanges && !maximumChanges)
         return;
 
-    m_maximumIndex = maximumIndex;
-    Q_EMIT maximumIndexChanged();
+    m_minimumIndex = std::move(minimumIndex);
+    m_maximumIndex = std::move(maximumIndex);
+    if (minimumChanges)
+        Q_EMIT minimumIndexChanged();
+    if (maximumChanges)
+        Q_EMIT maximumIndexChanged();
     invalidate();
 }
 

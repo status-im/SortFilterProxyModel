@@ -20,6 +20,8 @@ public:
     const QVariant& maximumIndex() const;
     void setMaximumIndex(const QVariant& maximumIndex);
 
+    Q_INVOKABLE void setRange(QVariant minimumIndex, QVariant maximumIndex);
+
 protected:
     bool filterRow(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const override;
 

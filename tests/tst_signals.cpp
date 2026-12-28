@@ -10,6 +10,7 @@
 
 #include "filters/expressionfilter.h"
 #include "filters/filter.h"
+#include "filters/indexfilter.h"
 #include "filters/rangefilter.h"
 #include "proxyroles/expressionrole.h"
 #include "proxyroles/joinrole.h"
@@ -730,6 +731,67 @@ private Q_SLOTS:
         const int role = proxy.roleNames().key("v");
         QCOMPARE(proxy.roleForName("v"), role);
         QCOMPARE(proxy.sourceData(source.index(0), QString("v")), source.data(source.index(0), role));
+    }
+
+    void indexFilterSetRange()
+    {
+        TestModel source({"id"});
+        for (int i = 0; i < 10; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            CountingProxyModel {
+                sourceModel: source
+                filters: IndexFilter { id: filter; minimumIndex: 0; maximumIndex: 1 }
+                property QtObject filter: filter
+                function setRange(minimum, maximum) { filter.setRange(minimum, maximum) }
+            })", &source);
+        auto* proxy = qobject_cast<CountingProxyModel*>(object.get());
+        QVERIFY(proxy);
+        auto* filter = qobject_cast<qqsfpm::IndexFilter*>(proxy->property("filter").value<QObject*>());
+        QVERIFY(filter);
+        QCOMPARE(values(proxy, "id"), QStringList({"0", "1"}));
+
+        QSignalSpy minimumSpy(filter, &qqsfpm::IndexFilter::minimumIndexChanged);
+        QSignalSpy maximumSpy(filter, &qqsfpm::IndexFilter::maximumIndexChanged);
+        QSignalSpy invalidatedSpy(filter, &qqsfpm::Filter::invalidated);
+        SignalRecorder recorder(proxy);
+        const auto setRange = [&] (const QVariant& minimum, const QVariant& maximum) {
+            invalidatedSpy.clear();
+            recorder.events.clear();
+            return QMetaObject::invokeMethod(proxy, "setRange", Q_ARG(QVariant, minimum), Q_ARG(QVariant, maximum));
+        };
+
+        // Neither the rows between the windows nor all of them are shown on the way
+        QVERIFY(setRange(6, 7));
+        QCOMPARE(values(proxy, "id"), QStringList({"6", "7"}));
+        QCOMPARE(recorder.events, QStringList({"removed 0-1", "inserted 0-1"}));
+        QCOMPARE(invalidatedSpy.size(), 1);
+        QCOMPARE(minimumSpy.size(), 1);
+        QCOMPARE(maximumSpy.size(), 1);
+
+        QVERIFY(setRange(6, 8));
+        QCOMPARE(values(proxy, "id"), QStringList({"6", "7", "8"}));
+        QCOMPARE(minimumSpy.size(), 1);
+        QCOMPARE(maximumSpy.size(), 2);
+
+        QVERIFY(setRange(6, 8));
+        QCOMPARE(invalidatedSpy.size(), 0);
+
+        QVERIFY(setRange(-2, QVariant()));
+        QCOMPARE(values(proxy, "id"), QStringList({"8", "9"}));
+        QCOMPARE(filter->minimumIndex(), QVariant(-2));
+        QVERIFY(!filter->maximumIndex().isValid());
+    }
+
+    // The getters return references to the values that setRange() changes
+    void indexFilterSetRangeFromOwnBounds()
+    {
+        qqsfpm::IndexFilter filter;
+        filter.setRange(3, 5);
+        filter.setRange(1, filter.minimumIndex());
+        QCOMPARE(filter.minimumIndex(), QVariant(1));
+        QCOMPARE(filter.maximumIndex(), QVariant(3));
     }
 
     void removedItems_data()
