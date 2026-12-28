@@ -49,6 +49,7 @@ private Q_SLOTS:
         };
         const QList<int> sizes = {100, 1000, 10000};
 
+        const QList<int> sizesWithLarge = {100, 1000, 10000, 100000};
         // Pauses of the JavaScript engine disturb the cases with few iterations
         const QList<int> expressionSizes = {100, 1000};
 
@@ -68,12 +69,22 @@ private Q_SLOTS:
         addRows("ValueFilter and RoleSorter", R"(
             filters: ValueFilter { roleName: "group"; value: toggle ? 0 : 1; inverted: true }
             sorters: RoleSorter { roleName: "value" }
-        )", sizes);
+        )", sizesWithLarge);
+        addRows("Delayed ValueFilter and RoleSorter", R"(
+            delayed: true
+            filters: ValueFilter { roleName: "group"; value: toggle ? 0 : 1; inverted: true }
+            sorters: RoleSorter { roleName: "value"; ascendingOrder: toggle }
+        )", sizesWithLarge);
         addRows("JoinRole with ValueFilter and RoleSorter", R"(
             proxyRoles: JoinRole { name: "joined"; roleNames: ["group"]; separator: toggle ? "" : "-" }
             filters: ValueFilter { roleName: "joined"; value: "1"; inverted: true }
             sorters: RoleSorter { roleName: "value" }
-        )", sizes);
+        )", sizesWithLarge);
+        addRows("JoinRole changing the filtered rows", R"(
+            proxyRoles: JoinRole { name: "joined"; roleNames: toggle ? ["group"] : ["id"] }
+            filters: ValueFilter { roleName: "joined"; value: "1"; inverted: true }
+            sorters: RoleSorter { roleName: "value" }
+        )", sizesWithLarge);
     }
 
     void propertyChange()
@@ -85,6 +96,8 @@ private Q_SLOTS:
         QBENCHMARK {
             toggle = !toggle;
             m_proxy->setProperty("toggle", toggle);
+            if (m_proxy->delayed())
+                QCoreApplication::processEvents();
             m_proxy->rowCount();
         }
     }
