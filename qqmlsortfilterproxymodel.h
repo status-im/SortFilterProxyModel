@@ -141,6 +141,7 @@ private:
     bool m_invalidateProxyRolesQueued = false;
 
     QObject* m_qtbug_57971_signalsContext = nullptr;
+    QMetaObject::Connection m_sourceDestroyedConnection;
 };
 
 }

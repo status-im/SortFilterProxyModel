@@ -211,6 +211,9 @@ QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex& sourceIndex, co
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex &sourceIndex, int role) const
 {
+    if (!sourceModel())
+        return {};
+
     QPair<ProxyRole*, QString> proxyRolePair = m_proxyRoleMap[role];
     if (ProxyRole* proxyRole = proxyRolePair.first)
         return proxyRole->roleData(sourceIndex, *this, proxyRolePair.second);
@@ -374,7 +377,15 @@ void QQmlSortFilterProxyModel::setSourceModel(QAbstractItemModel *sourceModel)
     if (this->sourceModel() == sourceModel)
         return;
 
+    disconnect(m_sourceDestroyedConnection);
+
     QSortFilterProxyModel::setSourceModel(sourceModel);
+
+    // The base class drops a destroyed source without resetting the model. Its connection was
+    // made first, so sourceModel() is already null when the roles are updated.
+    if (sourceModel)
+        m_sourceDestroyedConnection = connect(sourceModel, &QObject::destroyed,
+                                              this, &QQmlSortFilterProxyModel::updateRoleNames);
 
     // QML built-in type ListModel behaves in a specific way regarding roles
     // initialization (QTBUG-57971). Empty model has no roles, they become
@@ -471,11 +482,13 @@ void QQmlSortFilterProxyModel::invalidate()
 
 void QQmlSortFilterProxyModel::updateRoleNames()
 {
-    if (!sourceModel())
-        return;
-    m_roleNames = sourceModel()->roleNames();
+    m_roleNames.clear();
     m_proxyRoleMap.clear();
     m_proxyRoleNumbers.clear();
+    if (!sourceModel())
+        return;
+
+    m_roleNames = sourceModel()->roleNames();
 
     auto roles = m_roleNames.keys();
     auto maxIt = std::max_element(roles.cbegin(), roles.cend());

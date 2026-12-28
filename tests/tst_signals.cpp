@@ -106,6 +106,61 @@ private Q_SLOTS:
         QCOMPARE(recorder.events, QStringList({"reset"}));
     }
 
+    void noSourceModel()
+    {
+        const auto object = create("SortFilterProxyModel { proxyRoles: JoinRole { name: \"joined\" } }");
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+
+        QCOMPARE(proxy->roleNames().size(), 0);
+        QCOMPARE(proxy->get(0), QVariantMap());
+        QCOMPARE(proxy->get(0, "v"), QVariant());
+    }
+
+    void sourceModelGone_data()
+    {
+        QTest::addColumn<bool>("destroyed");
+        QTest::newRow("set to null") << false;
+        QTest::newRow("destroyed") << true;
+    }
+
+    void sourceModelGone()
+    {
+        QFETCH(bool, destroyed);
+
+        auto source = std::make_unique<TestModel>(QStringList{"v"});
+        source->append({1});
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                proxyRoles: JoinRole { name: "joined"; roleNames: ["v"] }
+                sorters: RoleSorter { roleName: "v" }
+            })");
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        proxy->setSourceModel(source.get());
+        QCOMPARE(proxy->get(0), QVariantMap({{"v", 1}, {"joined", "1"}}));
+        const int role = proxy->roleForName("v");
+        const int proxyRole = proxy->roleForName("joined");
+
+        if (destroyed)
+            source.reset();
+        else
+            proxy->setSourceModel(nullptr);
+
+        QCOMPARE(proxy->rowCount(), 0);
+        QCOMPARE(proxy->roleNames().size(), 0);
+        QCOMPARE(proxy->roleForName("v"), -1);
+        QCOMPARE(proxy->get(0), QVariantMap());
+        QCOMPARE(proxy->data({}, role), QVariant());
+        QCOMPARE(proxy->data({}, proxyRole), QVariant());
+
+        TestModel other({"w"});
+        other.append({2});
+        proxy->setSourceModel(&other);
+        QCOMPARE(proxy->get(0), QVariantMap({{"w", 2}, {"joined", ""}}));
+    }
+
     void randomized_data()
     {
         QTest::addColumn<bool>("delayed");
