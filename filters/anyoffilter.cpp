@@ -36,6 +36,15 @@ namespace qqsfpm {
     \endcode
     \sa FilterContainer
 */
+
+/*!
+    \qmlproperty list<Filter> AnyOf::filters
+    \qmldefault
+
+    This property holds the list of filters contained in this filter.
+
+    \sa Filter, FilterContainer
+*/
 bool AnyOfFilter::filterRow(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const
 {
     //return true if any of the enabled filters return true

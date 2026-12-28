@@ -93,7 +93,7 @@ FilterContainerAttached::~FilterContainerAttached()
 }
 
 /*!
-    \qmlattachedproperty bool FilterContainer::container
+    \qmlattachedproperty QtObject FilterContainer::container
     This attached property allows you to include in a \l FilterContainer a \l Filter that
     has been instantiated outside of the \l FilterContainer, for example in an Instantiator.
 */

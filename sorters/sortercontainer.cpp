@@ -93,7 +93,7 @@ SorterContainerAttached::~SorterContainerAttached()
 }
 
 /*!
-    \qmlattachedproperty bool SorterContainer::container
+    \qmlattachedproperty QtObject SorterContainer::container
     This attached property allows you to include in a \l SorterContainer a \l Sorter that
     has been instantiated outside of the \l SorterContainer, for example in an Instantiator.
 */

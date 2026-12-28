@@ -34,6 +34,13 @@ std::optional<int> toBound(const QVariant& index)
        }
     }
     \endcode
+
+    The index is the one in the source model, before any filtering and sorting. When rows are added to or removed from
+    the source model, the filter is applied again to the new indexes.
+
+    \note When the source model moves rows or changes its layout, the rows accepted by this filter can change
+    while the SortFilterProxyModel itself emits \c layoutChanged. The number of its rows can change as well if there
+    are other filters.
 */
 
 /*!
@@ -91,7 +98,7 @@ void IndexFilter::setMaximumIndex(const QVariant& maximumIndex)
 /*!
     \qmlmethod void IndexFilter::setRange(int minimumIndex, int maximumIndex)
 
-    Sets \l minimumIndex and \l maximumIndex at once.
+    Sets both properties at once, to \a minimumIndex and \a maximumIndex.
 
     The rows are filtered only once, while setting the properties one after another filters them twice and
     can accept additional rows in between.

@@ -26,7 +26,7 @@ namespace qqsfpm {
 */
 
 /*!
-    \qmlproperty QString RegExpRole::roleName
+    \qmlproperty string RegExpRole::roleName
 
     This property holds the role name that the RegExpRole is using to query the source model's data to extract new roles from.
 */
@@ -45,7 +45,7 @@ void RegExpRole::setRoleName(const QString& roleName)
 }
 
 /*!
-    \qmlproperty QString RegExpRole::pattern
+    \qmlproperty string RegExpRole::pattern
 
     This property holds the pattern of the regular expression of this RegExpRole.
     The RegExpRole will expose a role for each of the named capture group of the pattern.

@@ -15,6 +15,15 @@ namespace qqsfpm {
     Using it as a top level filter has the same effect as putting all its child filters as top level filters. It can however be usefull to use an AllOf filter when nested in an AnyOf filter.
     \sa FilterContainer
 */
+
+/*!
+    \qmlproperty list<Filter> AllOf::filters
+    \qmldefault
+
+    This property holds the list of filters contained in this filter.
+
+    \sa Filter, FilterContainer
+*/
 bool AllOfFilter::filterRow(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const
 {
     //return true if all filters return false, or if there is no filter.

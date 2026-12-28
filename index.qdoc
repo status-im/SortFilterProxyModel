@@ -4,6 +4,11 @@
     \title SortFilterProxyModel QML Module
 
     SortFilterProxyModel is an implementation of QSortFilterProxyModel conveniently exposed for QML.
+
+    This is the documentation of the \l {https://github.com/status-im/SortFilterProxyModel} {status-im fork}, which
+    requires Qt 6. The last version that supports Qt 5 is tagged
+    \l {https://github.com/status-im/SortFilterProxyModel/tree/qt5-last} {qt5-last}.
+
     \annotatedlist SortFilterProxyModel
 
     \section1 Filters
