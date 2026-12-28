@@ -1,5 +1,5 @@
 #include "rolesorter.h"
-#include "qqmlsortfilterproxymodel.h"
+#include "sortkeys.h"
 
 #include "qvariantlessthan.h"
 
@@ -43,31 +43,19 @@ void RoleSorter::setRoleName(const QString& roleName)
     invalidate();
 }
 
-QPair<QVariant, QVariant> RoleSorter::sourceData(const QModelIndex &sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const
+QVariant RoleSorter::sourceData(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    QPair<QVariant, QVariant> pair;
-    int role = proxyModel.roleForName(m_roleName);
-
-    if (role == -1)
-        return pair;
-
-    pair.first = proxyModel.sourceData(sourceLeft, role);
-    pair.second = proxyModel.sourceData(sourceRight, role);
-    return pair;
+    const int role = proxyModel.roleForName(m_roleName);
+    return role == -1 ? QVariant() : proxyModel.sourceData(sourceIndex, role);
 }
 
 int RoleSorter::compare(const QModelIndex &sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    QPair<QVariant, QVariant> pair = sourceData(sourceLeft, sourceRight, proxyModel);
-    QVariant leftValue = pair.first;
-    QVariant rightValue = pair.second;
-
-    if (qqsfpm::lessThan(leftValue, rightValue))
-        return -1;
-    if (qqsfpm::lessThan(rightValue, leftValue))
-        return 1;
-
-    return 0;
+    return compareByKey<QVariant>(this, sourceLeft, sourceRight, proxyModel,
+        [&] (const QModelIndex& sourceIndex) { return sourceData(sourceIndex, proxyModel); },
+        [] (const QVariant& left, const QVariant& right) {
+            return qqsfpm::lessThan(left, right) ? -1 : qqsfpm::lessThan(right, left) ? 1 : 0;
+        });
 }
 
 }

@@ -19,6 +19,7 @@ HEADERS += $$PWD/qqmlsortfilterproxymodel.h \
     $$PWD/sorters/rolesorter.h \
     $$PWD/sorters/stringsorter.h \
     $$PWD/sorters/expressionsorter.h \
+    $$PWD/sorters/sortkeys.h \
     $$PWD/proxyroles/proxyrole.h \
     $$PWD/proxyroles/proxyrolecontainer.h \
     $$PWD/proxyroles/joinrole.h \

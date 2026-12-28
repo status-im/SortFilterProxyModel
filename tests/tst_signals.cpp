@@ -3,11 +3,14 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QRandomGenerator>
+#include <QStandardItemModel>
 #include <QtTest>
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "filters/expressionfilter.h"
 #include "filters/filter.h"
@@ -21,6 +24,7 @@
 #include "sorters/expressionsorter.h"
 #include "sorters/rolesorter.h"
 #include "sorters/sorter.h"
+#include "sorters/stringsorter.h"
 #include "testmodel.h"
 
 using qqsfpm::QQmlSortFilterProxyModel;
@@ -46,6 +50,43 @@ protected:
         return QQmlSortFilterProxyModel::lessThan(left, right);
     }
 };
+
+// Counts how many times the data is read and can run code while it is read
+class ReadingModel : public TestModel
+{
+    Q_OBJECT
+
+public:
+    using TestModel::TestModel;
+
+    QVariant data(const QModelIndex& index, int role) const override
+    {
+        const QVariant value = TestModel::data(index, role);
+        ++reads;
+        if (onRead)
+            onRead();
+        return value;
+    }
+
+    mutable int reads = 0;
+    std::function<void()> onRead;
+};
+
+// Its conversion to a string can run code
+struct ConvertedValue
+{
+    int value = 0;
+    std::shared_ptr<int> data; // to notice a conversion of a destroyed value
+    static inline std::function<void()> onConvert;
+
+    QString toString() const
+    {
+        if (onConvert)
+            onConvert();
+        return QString::number(value + *data);
+    }
+};
+Q_DECLARE_METATYPE(ConvertedValue)
 
 class TestSignals : public QObject
 {
@@ -73,6 +114,28 @@ private:
         for (int i = 0; i < model->rowCount(); ++i)
             result << model->index(i, 0).data(role).toString();
         return result;
+    }
+
+    // Rows with an id and a value, in no particular order
+    static QList<TestModel::Row> shuffledRows(int count)
+    {
+        QList<TestModel::Row> rows;
+        for (int i = 0; i < count; ++i)
+            rows.append({i, (i * 37) % 101});
+        return rows;
+    }
+
+    // The ids of the rows ordered by value, equal values in the order of the rows
+    static QStringList idsByValue(const TestModel& source, int divisor = 1000)
+    {
+        QList<TestModel::Row> rows = source.rows();
+        std::stable_sort(rows.begin(), rows.end(), [divisor] (const TestModel::Row& a, const TestModel::Row& b) {
+            return a.at(1).toInt() % divisor < b.at(1).toInt() % divisor;
+        });
+        QStringList ids;
+        for (const TestModel::Row& row : std::as_const(rows))
+            ids << row.at(0).toString();
+        return ids;
     }
 
     enum ContainerAction { Append, Remove, Clear };
@@ -1281,6 +1344,458 @@ private Q_SLOTS:
         filter.reset();
         proxy->clearFilters();
         QCOMPARE(proxy->rowCount(), 1);
+    }
+
+    void sortReadsValuesOnce_data()
+    {
+        QTest::addColumn<QByteArray>("items");
+        QTest::addColumn<int>("reads"); // for each row
+
+        QTest::newRow("RoleSorter") << QByteArray("sorters: RoleSorter { roleName: 'v' }") << 1;
+        QTest::newRow("StringSorter") << QByteArray("sorters: StringSorter { roleName: 'v' }") << 1;
+        QTest::newRow("same role") << QByteArray("sorters: [RoleSorter { roleName: 'v' }, StringSorter { roleName: 'v' }]") << 2;
+        QTest::newRow("two roles") << QByteArray("sorters: [RoleSorter { roleName: 'v' }, RoleSorter { roleName: 'id' }]") << 2;
+        QTest::newRow("proxy role") << QByteArray(
+            "proxyRoles: JoinRole { name: 'joined'; roleNames: ['v'] } sorters: RoleSorter { roleName: 'joined' }") << 1;
+        QTest::newRow("unknown role") << QByteArray("sorters: RoleSorter { roleName: 'unknown' }") << 0;
+    }
+
+    // Each sorter reads a row at most once during a sort
+    void sortReadsValuesOnce()
+    {
+        QFETCH(QByteArray, items);
+        QFETCH(int, reads);
+
+        constexpr int rows = 1000;
+        ReadingModel source({"id", "v"});
+        source.TestModel::reset(shuffledRows(rows));
+        const auto object = create("SortFilterProxyModel {" + items + "}");
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+
+        const auto readsOf = [&source] (const std::function<void()>& change) {
+            source.reads = 0;
+            change();
+            return source.reads;
+        };
+        const int limit = reads * rows;
+
+        const int loadReads = readsOf([&] {
+            proxy->setSourceModel(&source);
+            proxy->rowCount();
+        });
+        QVERIFY2(loadReads <= limit, qPrintable(QString::number(loadReads)));
+
+        const int moveReads = readsOf([&] { source.move(0, rows); proxy->rowCount(); });
+        QVERIFY2(moveReads <= limit, qPrintable(QString::number(moveReads)));
+
+        auto* sorter = qobject_cast<qqsfpm::Sorter*>(QQmlListReference(proxy, "sorters").at(0));
+        QVERIFY(sorter);
+        const int sorterReads = readsOf([&] { sorter->setAscendingOrder(false); });
+        QVERIFY2(sorterReads <= limit, qPrintable(QString::number(sorterReads)));
+    }
+
+    void changeAfterSort_data()
+    {
+        QTest::addColumn<bool>("filtered");
+        QTest::addColumn<int>("change");
+
+        const char* changes[] = {"data", "data of many rows", "insert", "remove", "move", "reset", "proxy role",
+                                 "sorted role", "another source", "remove and sort"};
+        for (int i = 0; i < int(std::size(changes)); ++i) {
+            QTest::addRow("%s", changes[i]) << false << i;
+            QTest::addRow("%s, with filter", changes[i]) << true << i;
+        }
+    }
+
+    // A change right after a sort, before the event loop runs, must not use the values read before
+    void changeAfterSort()
+    {
+        QFETCH(bool, filtered);
+        QFETCH(int, change);
+
+        TestModel source({"id", "v"});
+        source.reset(shuffledRows(100));
+        TestModel anotherSource({"id", "v"});
+        QList<TestModel::Row> otherRows = shuffledRows(100);
+        std::reverse(otherRows.begin(), otherRows.end());
+        anotherSource.reset(otherRows);
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                property int divisor: 1000
+                proxyRoles: ExpressionRole { name: "remainder"; expression: model.v % divisor }
+                sorters: RoleSorter { roleName: "remainder" }
+            })");
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        qqsfpm::RangeFilter filter;
+        filter.setRoleName("v");
+        filter.setMinimumValue(0);
+        if (filtered)
+            proxy->appendFilter(&filter);
+        proxy->setSourceModel(&source);
+        // Sorts the rows, but unlike rowCount() does not drop the values
+        QVERIFY(proxy->mapFromSource(0) >= 0);
+
+        const TestModel* expected = &source;
+        int divisor = 1000;
+        switch (change) {
+        case 0:
+            source.set(50, "v", -1 + (filtered ? 1 : 0));
+            break;
+        case 1:
+            for (int i = 0; i < 100; i += 3)
+                source.set(i, "v", (i * 53) % 97);
+            break;
+        case 2:
+            source.insert(0, {100, 50});
+            break;
+        case 3:
+            source.remove(0);
+            break;
+        case 4:
+            source.move(0, 60);
+            break;
+        case 5:
+            source.reset(otherRows);
+            break;
+        case 6:
+            divisor = 7;
+            proxy->setProperty("divisor", divisor);
+            break;
+        case 7: {
+            QQmlListReference sorters(proxy, "sorters");
+            auto* sorter = qobject_cast<qqsfpm::RoleSorter*>(sorters.at(0));
+            sorter->setRoleName("id");
+            QVERIFY(proxy->mapFromSource(0) == 0);
+            sorter->setRoleName("remainder");
+            break;
+        }
+        case 8:
+            proxy->setSourceModel(&anotherSource);
+            expected = &anotherSource;
+            break;
+        case 9:
+            source.remove(0);
+            proxy->sort(0, Qt::DescendingOrder);
+            proxy->sort(0, Qt::AscendingOrder);
+            break;
+        }
+        QCOMPARE(values(proxy, "id"), idsByValue(*expected, divisor));
+    }
+
+    // Code connected to the source before the proxy runs before the proxy knows about the change
+    void sorterChangedBySourceHandler()
+    {
+        TestModel source({"id", "v"});
+        source.reset(shuffledRows(100));
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+
+        QStringList ids;
+        connect(&source, &QAbstractItemModel::dataChanged, &proxy, [&] {
+            sorter.setAscendingOrder(true);
+            ids = values(&proxy, "id");
+        });
+        sorter.setAscendingOrder(false);
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        proxy.mapFromSource(0);
+
+        source.set(50, "v", -1);
+        QCOMPARE(ids, idsByValue(source));
+        QCOMPARE(values(&proxy, "id"), idsByValue(source));
+    }
+
+    // Each proxy keeps its own values
+    void sorterOfTwoProxies()
+    {
+        TestModel source({"id", "v"});
+        source.reset(shuffledRows(100));
+        TestModel anotherSource({"id", "v"});
+        QList<TestModel::Row> otherRows = shuffledRows(100);
+        std::reverse(otherRows.begin(), otherRows.end());
+        anotherSource.reset(otherRows);
+
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        QQmlSortFilterProxyModel anotherProxy;
+        anotherProxy.appendSorter(&sorter);
+        anotherProxy.setSourceModel(&anotherSource);
+
+        proxy.mapFromSource(0);
+        anotherProxy.mapFromSource(0);
+        QCOMPARE(values(&proxy, "id"), idsByValue(source));
+        QCOMPARE(values(&anotherProxy, "id"), idsByValue(anotherSource));
+    }
+
+    // Reading can run code that uses the proxy, which drops the values between two reads
+    void proxyUsedByReading()
+    {
+        ReadingModel source({"id", "v"});
+        source.TestModel::reset(shuffledRows(200));
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        proxy.rowCount();
+
+        int reads = 0;
+        source.onRead = [&] {
+            // Rare enough that some values are found in between
+            if (++reads % 111 == 0)
+                proxy.rowCount();
+        };
+        sorter.setAscendingOrder(false);
+        sorter.setAscendingOrder(true);
+        source.onRead = nullptr;
+        QVERIFY(reads > 200);
+        QCOMPARE(values(&proxy, "id"), idsByValue(source));
+    }
+
+    void sortAgain_data()
+    {
+        QTest::addColumn<bool>("signalled");
+        QTest::newRow("change with dataChanged") << true;
+        QTest::newRow("change without a signal") << false;
+    }
+
+    // sort() of a proxy that does not sort by itself uses the current values
+    void sortAgain()
+    {
+        QFETCH(bool, signalled);
+
+        ReadingModel source({"id", "v"});
+        source.TestModel::reset(shuffledRows(100));
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.setDynamicSortFilter(false);
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        proxy.sort(0);
+        QVERIFY(proxy.mapFromSource(0) >= 0);
+
+        {
+            const QSignalBlocker blocker(signalled ? nullptr : &source);
+            source.set(50, "v", -1);
+        }
+        proxy.sort(0);
+        QCOMPARE(values(&proxy, "id"), idsByValue(source));
+    }
+
+    // The values are kept only for the first column
+    void sortBySecondColumn()
+    {
+        QStandardItemModel source;
+        source.setItemRoleNames({{Qt::DisplayRole, "v"}});
+        constexpr int rows = 100;
+        for (int i = 0; i < rows; ++i) {
+            QList<QStandardItem*> items{new QStandardItem, new QStandardItem};
+            items[0]->setData((i * 37) % 101, Qt::DisplayRole);
+            items[1]->setData((i * 53) % 103, Qt::DisplayRole);
+            source.appendRow(items);
+        }
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+
+        const auto isSorted = [&proxy] (int column) {
+            for (int i = 1; i < rows; ++i) {
+                if (proxy.index(i - 1, column).data().toInt() > proxy.index(i, column).data().toInt())
+                    return false;
+            }
+            return proxy.rowCount() == rows;
+        };
+        QVERIFY(proxy.mapFromSource(0) >= 0);
+        proxy.sort(1);
+        QVERIFY(isSorted(1));
+        proxy.sort(0);
+        QVERIFY(isSorted(0));
+    }
+
+    // The role name changes at once, also in a delayed proxy that sorts by the new role later
+    void roleNameChangedByReading()
+    {
+        ReadingModel source({"id", "v"});
+        source.TestModel::reset(shuffledRows(100));
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        proxy.rowCount();
+        proxy.setDelayed(true);
+
+        int reads = 0;
+        source.onRead = [&] {
+            if (++reads == 50)
+                sorter.setRoleName("id");
+        };
+        sorter.setAscendingOrder(false);
+        QCoreApplication::processEvents();
+        source.onRead = nullptr;
+        QCOMPARE(sorter.roleName(), "id");
+
+        QCoreApplication::processEvents();
+        QStringList ids;
+        for (int i = 99; i >= 0; --i)
+            ids << QString::number(i);
+        QCOMPARE(values(&proxy, "id"), ids);
+    }
+
+    // The conversion of a compared value can use the proxy too, which drops the value
+    void proxyUsedByConversion()
+    {
+        QVERIFY(QMetaType::registerConverter(&ConvertedValue::toString));
+        const auto data = std::make_shared<int>(1000);
+        QList<TestModel::Row> rows = shuffledRows(100);
+        for (TestModel::Row& row : rows)
+            row[1] = QVariant::fromValue(ConvertedValue{row.at(1).toInt(), data});
+
+        // Returns values that nothing else refers to
+        class ValueRole : public qqsfpm::ProxyRole
+        {
+        public:
+            QStringList names() override { return {"converted"}; }
+        private:
+            QVariant data(const QModelIndex& index, const QQmlSortFilterProxyModel& proxy, const QString&) override
+            {
+                const auto value = proxy.sourceData(index, QStringLiteral("v")).value<ConvertedValue>();
+                return QVariant::fromValue(ConvertedValue{value.value, std::make_shared<int>(*value.data)});
+            }
+        } role;
+
+        TestModel source({"id", "v"});
+        source.reset(rows);
+        qqsfpm::StringSorter sorter;
+        sorter.setRoleName("converted");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendProxyRole(&role);
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+        proxy.rowCount();
+
+        int conversions = 0;
+        ConvertedValue::onConvert = [&] {
+            if (++conversions % 31 == 0)
+                proxy.rowCount();
+        };
+        sorter.setAscendingOrder(false);
+        sorter.setAscendingOrder(true);
+        ConvertedValue::onConvert = nullptr;
+        QVERIFY(conversions > 31);
+
+        TestModel numbers({"id", "v"});
+        numbers.reset(shuffledRows(100));
+        QCOMPARE(values(&proxy, "id"), idsByValue(numbers));
+    }
+
+    // The rows of a tree are only unique together with their parent
+    void sortedTree()
+    {
+        QStandardItemModel source;
+        source.setItemRoleNames({{Qt::DisplayRole, "v"}});
+        constexpr int rows = 100;
+        for (int i = 0; i < rows; ++i) {
+            auto* item = new QStandardItem;
+            item->setData((i * 37) % 101, Qt::DisplayRole);
+            source.appendRow(item);
+        }
+        for (int i = 0; i < rows; ++i) {
+            auto* item = new QStandardItem;
+            item->setData((i * 53) % 103, Qt::DisplayRole);
+            source.item(0)->appendRow(item);
+        }
+
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendSorter(&sorter);
+        proxy.setSourceModel(&source);
+
+        const auto isSorted = [&] (const QModelIndex& parent) {
+            if (proxy.rowCount(parent) != rows)
+                return false;
+            for (int i = 1; i < rows; ++i) {
+                const int previous = proxy.index(i - 1, 0, parent).data().toInt();
+                const int current = proxy.index(i, 0, parent).data().toInt();
+                if (sorter.ascendingOrder() ? previous > current : previous < current)
+                    return false;
+            }
+            return true;
+        };
+        // Sorts the first level, then the second one, without rowCount() in between
+        const QModelIndex parent = proxy.mapFromSource(source.index(0, 0));
+        QVERIFY(proxy.mapFromSource(source.index(0, 0, source.index(0, 0))).isValid());
+        QVERIFY(isSorted(parent));
+        QVERIFY(isSorted({}));
+
+        // Sorts both levels at once
+        sorter.setAscendingOrder(false);
+        QVERIFY(isSorted(proxy.mapFromSource(source.index(0, 0))));
+        QVERIFY(isSorted({}));
+    }
+
+    void sortValuesReleased_data()
+    {
+        QTest::addColumn<int>("release");
+        QTest::newRow("rowCount") << 0;
+        QTest::newRow("event loop") << 1;
+        QTest::newRow("sorter change") << 2;
+    }
+
+    // The memory is only needed while the rows are sorted
+    void sortValuesReleased()
+    {
+        QFETCH(int, release);
+
+        const auto shared = std::make_shared<int>(0);
+        QList<TestModel::Row> rows;
+        for (int i = 0; i < 100; ++i)
+            rows.append({i, i});
+        ReadingModel source({"id", "v"});
+        source.TestModel::reset(rows);
+
+        // A proxy role that returns a new reference each time
+        class SharedRole : public qqsfpm::ProxyRole
+        {
+        public:
+            std::shared_ptr<int> shared;
+            QStringList names() override { return {"shared"}; }
+        private:
+            QVariant data(const QModelIndex&, const QQmlSortFilterProxyModel&, const QString&) override
+            {
+                return QVariant::fromValue(shared);
+            }
+        } role;
+        role.shared = shared;
+
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("shared");
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendProxyRole(&role);
+        proxy.appendSorter(&sorter);
+        const long references = shared.use_count();
+
+        proxy.setSourceModel(&source);
+        proxy.mapFromSource(0);
+        QVERIFY(shared.use_count() > references);
+        if (release == 0)
+            proxy.rowCount();
+        else if (release == 1)
+            QCoreApplication::processEvents();
+        else
+            sorter.setAscendingOrder(false);
+        QCOMPARE(shared.use_count(), references);
     }
 
     void randomized_data()

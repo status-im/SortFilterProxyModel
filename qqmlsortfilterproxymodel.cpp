@@ -34,6 +34,10 @@ QQmlSortFilterProxyModel::QQmlSortFilterProxyModel(QObject *parent) :
     connect(this, &QAbstractItemModel::modelReset, this, &QQmlSortFilterProxyModel::countChanged);
     connect(this, &QAbstractItemModel::layoutChanged, this, &QQmlSortFilterProxyModel::countChanged);
     connect(this, &QAbstractItemModel::dataChanged, this, &QQmlSortFilterProxyModel::onDataChanged);
+    // Every change that sorts all rows again emits one of these first
+    connect(this, &QAbstractItemModel::layoutAboutToBeChanged, this, &QQmlSortFilterProxyModel::dropSortKeys);
+    connect(this, &QAbstractItemModel::layoutChanged, this, &QQmlSortFilterProxyModel::dropSortKeys);
+    connect(this, &QAbstractItemModel::modelReset, this, &QQmlSortFilterProxyModel::dropSortKeys);
     setDynamicSortFilter(true);
     // Without a sort column the sorters are not used
     QSortFilterProxyModel::sort(0);
@@ -225,6 +229,41 @@ QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex &sourceIndex, in
     return sourceModel()->data(sourceIndex, role);
 }
 
+std::shared_ptr<void>& QQmlSortFilterProxyModel::sortKeys(const Sorter* sorter) const
+{
+    for (auto& keys : m_sortKeys) {
+        if (keys.first == sorter)
+            return keys.second;
+    }
+    queueDropSortKeys();
+    return m_sortKeys.emplace_back(sorter, nullptr).second;
+}
+
+// The base class does not tell when it has finished sorting
+void QQmlSortFilterProxyModel::queueDropSortKeys() const
+{
+    if (std::exchange(m_dropSortKeysQueued, true))
+        return;
+    QMetaObject::invokeMethod(const_cast<QQmlSortFilterProxyModel*>(this), [this] {
+        m_dropSortKeysQueued = false;
+        dropSortKeys();
+    }, Qt::QueuedConnection);
+}
+
+void QQmlSortFilterProxyModel::dropSortKeys() const
+{
+    if (!m_sortKeys.empty())
+        m_sortKeys = {};
+}
+
+int QQmlSortFilterProxyModel::rowCount(const QModelIndex& parent) const
+{
+    // The first call sorts the rows, free the memory without waiting for the event loop
+    const int rows = QSortFilterProxyModel::rowCount(parent);
+    dropSortKeys();
+    return rows;
+}
+
 QVariant QQmlSortFilterProxyModel::data(const QModelIndex &index, int role) const
 {
     return sourceData(mapToSource(index), role);
@@ -333,6 +372,11 @@ bool QQmlSortFilterProxyModel::filterAcceptsRow(int source_row, const QModelInde
     // inserted through the normal path.
     if (!m_completed)
         return false;
+
+    // All rows are filtered before they are sorted for the first time or added. What was read for an
+    // earlier sort can be outdated then: another source, changed proxy roles.
+    dropSortKeys();
+
     QModelIndex sourceIndex = sourceModel()->index(source_row, 0, source_parent);
     bool valueAccepted = !m_filterValue.isValid() || ( m_filterValue == sourceModel()->data(sourceIndex, filterRole()) );
     bool baseAcceptsRow = valueAccepted && QSortFilterProxyModel::filterAcceptsRow(source_row, source_parent);
@@ -376,6 +420,20 @@ void QQmlSortFilterProxyModel::setSourceModel(QAbstractItemModel *sourceModel)
         return;
 
     disconnect(m_sourceDestroyedConnection);
+
+    // Connected before the base class connects, which sorts in its slots. After the other changes
+    // the proxy emits its own signals before it sorts.
+    delete m_sortKeysSignalsContext;
+    m_sortKeysSignalsContext = nullptr;
+    if (sourceModel) {
+        using QAIM = QAbstractItemModel;
+
+        auto* ctx = m_sortKeysSignalsContext = new QObject(this);
+        const auto drop = [this] { dropSortKeys(); };
+        connect(sourceModel, &QAIM::dataChanged, ctx, drop);
+        connect(sourceModel, &QAIM::rowsInserted, ctx, drop);
+        connect(sourceModel, &QAIM::rowsRemoved, ctx, drop);
+    }
 
     QSortFilterProxyModel::setSourceModel(sourceModel);
 
@@ -500,6 +558,7 @@ const QList<Sorter*>& QQmlSortFilterProxyModel::sortersByPriority() const
 void QQmlSortFilterProxyModel::resetSortersByPriority()
 {
     m_sortersByPriority.clear();
+    dropSortKeys(); // a new sorter can get the address of a removed one
 }
 
 void QQmlSortFilterProxyModel::updateRoleNames()

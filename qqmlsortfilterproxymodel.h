@@ -3,6 +3,9 @@
 
 #include <QSortFilterProxyModel>
 #include <QQmlParserStatus>
+#include <memory>
+#include <utility>
+#include <vector>
 #include "filters/filtercontainer.h"
 #include "sorters/sortercontainer.h"
 #include "proxyroles/proxyrolecontainer.h"
@@ -63,6 +66,11 @@ public:
 
     QVariant sourceData(const QModelIndex& sourceIndex, const QString& roleName) const;
     QVariant sourceData(const QModelIndex& sourceIndex, int role) const;
+    // For compareByKey(): the SortKeys of the sorter, null at first. The reference is only valid until any
+    // other code runs. The keys belong to the proxy, because one sorter can be used by several proxies.
+    std::shared_ptr<void>& sortKeys(const Sorter* sorter) const;
+
+    int rowCount(const QModelIndex& parent = {}) const override;
 
     QVariant data(const QModelIndex& index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
@@ -116,6 +124,9 @@ private:
     void runOrQueue(bool& queued, void (QQmlSortFilterProxyModel::*slot)());
     const QList<Sorter*>& sortersByPriority() const;
 
+    void queueDropSortKeys() const;
+    void dropSortKeys() const;
+
     void onFilterAppended(Filter* filter) override;
     void onFilterRemoved(Filter* filter) override;
     void onFiltersCleared() override;
@@ -136,6 +147,11 @@ private:
     // false only while the QML engine creates the proxy, between classBegin() and componentComplete()
     bool m_completed = true;
     mutable QList<Sorter*> m_sortersByPriority; // built when needed, empty after a change
+
+    mutable std::vector<std::pair<const Sorter*, std::shared_ptr<void>>> m_sortKeys; // dropped after a sort
+    mutable bool m_dropSortKeysQueued = false;
+    QObject* m_sortKeysSignalsContext = nullptr;
+
     QHash<int, QByteArray> m_roleNames;
     QHash<QString, int> m_roleIds; // the reverse of m_roleNames
     QHash<int, QPair<ProxyRole*, QString>> m_proxyRoleMap;

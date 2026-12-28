@@ -20,7 +20,7 @@ Q_SIGNALS:
     void roleNameChanged();
 
 protected:
-    QPair<QVariant, QVariant> sourceData(const QModelIndex &sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const;
+    QVariant sourceData(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const;
     int compare(const QModelIndex& sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const override;
 
 private:

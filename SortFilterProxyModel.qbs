@@ -55,6 +55,7 @@ Group {
         "sorters/sortercontainer.cpp",
         "sorters/sortercontainer.h",
         "sorters/sortersqmltypes.cpp",
+        "sorters/sortkeys.h",
         "sorters/stringsorter.cpp",
         "sorters/stringsorter.h",
         "itemconnections.h",

@@ -1,4 +1,5 @@
 #include "stringsorter.h"
+#include "sortkeys.h"
 
 namespace qqsfpm {
 
@@ -108,10 +109,9 @@ void StringSorter::setNumericMode(bool numericMode)
 
 int StringSorter::compare(const QModelIndex &sourceLeft, const QModelIndex &sourceRight, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    QPair<QVariant, QVariant> pair = sourceData(sourceLeft, sourceRight, proxyModel);
-    QString leftValue = pair.first.toString();
-    QString rightValue = pair.second.toString();
-    return m_collator.compare(leftValue, rightValue);
+    return compareByKey<QString>(this, sourceLeft, sourceRight, proxyModel,
+        [&] (const QModelIndex& sourceIndex) { return sourceData(sourceIndex, proxyModel).toString(); },
+        [this] (const QString& left, const QString& right) { return m_collator.compare(left, right); });
 }
 
 }

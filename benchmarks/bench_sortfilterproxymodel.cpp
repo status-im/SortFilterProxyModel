@@ -121,6 +121,39 @@ private Q_SLOTS:
         }
     }
 
+    void sourceChange_data()
+    {
+        QTest::addColumn<QByteArray>("sorter");
+        QTest::addColumn<bool>("move");
+        QTest::addColumn<int>("rows");
+
+        for (const char* sorter : {"RoleSorter { roleName: \"value\" }", "StringSorter { roleName: \"name\" }"}) {
+            const QByteArray name = QByteArray(sorter).split(' ').first();
+            for (int size : {100, 1000, 10000}) {
+                QTest::addRow("%s, reset, %d rows", name.constData(), size) << QByteArray(sorter) << false << size;
+                QTest::addRow("%s, move, %d rows", name.constData(), size) << QByteArray(sorter) << true << size;
+            }
+        }
+    }
+
+    // Changes of the source after which QSortFilterProxyModel sorts all rows again
+    void sourceChange()
+    {
+        QFETCH(QByteArray, sorter);
+        QFETCH(bool, move);
+        QFETCH(int, rows);
+        createProxy("sorters: " + sorter);
+
+        const QList<TestModel::Row> content = m_source->rows();
+        QBENCHMARK {
+            if (move)
+                m_source->move(0, rows);
+            else
+                m_source->reset(content);
+            m_proxy->rowCount();
+        }
+    }
+
     void data_data()
     {
         QTest::addColumn<QByteArray>("role");

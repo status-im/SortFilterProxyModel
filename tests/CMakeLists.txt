@@ -1,5 +1,6 @@
 find_package(Qt6 REQUIRED COMPONENTS
     Core
+    Gui
     Qml
     Quick
     QuickTest
@@ -37,6 +38,7 @@ add_executable(tst_signals
 target_link_libraries(tst_signals PRIVATE
     SortFilterProxyModel
     Qt6::Core
+    Qt6::Gui
     Qt6::Qml
     Qt6::Test
 )
