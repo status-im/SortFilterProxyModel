@@ -251,6 +251,52 @@ private Q_SLOTS:
         QCOMPARE(proxy->get(0, "joined"), QVariant("100+100"));
     }
 
+    void expressionItemAddedLater_data()
+    {
+        QTest::addColumn<QByteArray>("item");
+        QTest::addColumn<QStringList>("before");
+        QTest::addColumn<QStringList>("after");
+
+        QTest::newRow("filter") << QByteArray("ExpressionFilter { expression: model.v >= root.external }")
+                                << QStringList({"1", "2", "3"}) << QStringList({"2", "3"});
+        QTest::newRow("sorter") << QByteArray("ExpressionSorter { expression: root.external === 2 && modelLeft.v > modelRight.v }")
+                                << QStringList({"1", "2", "3"}) << QStringList({"3", "2", "1"});
+        QTest::newRow("proxy role") << QByteArray("ExpressionRole { name: \"result\"; expression: model.v * root.external }")
+                                    << QStringList({"1", "2", "3"}) << QStringList({"2", "4", "6"});
+    }
+
+    // Expressions have to follow the properties they use also when added to a complete proxy
+    void expressionItemAddedLater()
+    {
+        QFETCH(QByteArray, item);
+        QFETCH(QStringList, before);
+        QFETCH(QStringList, after);
+
+        TestModel source({"v"});
+        for (int i = 1; i <= 3; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            QtObject {
+                id: root
+                property int external: 1
+                property QtObject proxy: SortFilterProxyModel { sourceModel: source }
+                property QtObject item: )" + item + "}", &source);
+        QVERIFY(object);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object->property("proxy").value<QObject*>());
+        auto* itemObject = object->property("item").value<QObject*>();
+        QVERIFY(proxy && itemObject);
+
+        apply(Append, proxy, itemObject);
+        const QByteArray roleName = qobject_cast<qqsfpm::ProxyRole*>(itemObject) ? "result" : "v";
+        QCOMPARE(values(proxy, roleName), before);
+
+        SignalRecorder recorder(proxy);
+        object->setProperty("external", 2);
+        QCOMPARE(values(proxy, roleName), after);
+        QVERIFY(!recorder.events.isEmpty());
+    }
+
     void removedItems_data()
     {
         QTest::addColumn<QByteArray>("container");

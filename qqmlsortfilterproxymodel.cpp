@@ -574,6 +574,8 @@ QVariantMap QQmlSortFilterProxyModel::modelDataMap(const QModelIndex& modelIndex
 
 void QQmlSortFilterProxyModel::onFilterAppended(Filter* filter)
 {
+    if (m_completed)
+        filter->proxyModelCompleted(*this);
     m_filterConnections.add(filter, connect(filter, &Filter::invalidated, this, &QQmlSortFilterProxyModel::queueInvalidateFilter));
     queueInvalidateFilter();
 }
@@ -591,6 +593,8 @@ void QQmlSortFilterProxyModel::onFiltersCleared()
 
 void QQmlSortFilterProxyModel::onSorterAppended(Sorter* sorter)
 {
+    if (m_completed)
+        sorter->proxyModelCompleted(*this);
     m_sorterConnections.add(sorter, connect(sorter, &Sorter::invalidated, this, &QQmlSortFilterProxyModel::queueInvalidate));
     queueInvalidate();
 }
@@ -613,6 +617,8 @@ void QQmlSortFilterProxyModel::onProxyRoleAppended(ProxyRole *proxyRole)
     m_proxyRoleConnections.add(proxyRole, connect(proxyRole, &ProxyRole::namesAboutToBeChanged, this, &QQmlSortFilterProxyModel::beginResetModel));
     m_proxyRoleConnections.add(proxyRole, connect(proxyRole, &ProxyRole::namesChanged, this, &QQmlSortFilterProxyModel::endResetModel));
     endResetModel();
+    if (m_completed)
+        proxyRole->proxyModelCompleted(*this);
 }
 
 void QQmlSortFilterProxyModel::onProxyRoleRemoved(ProxyRole *proxyRole)
