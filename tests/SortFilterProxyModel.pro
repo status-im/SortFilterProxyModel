@@ -29,6 +29,7 @@ OTHER_FILES += \
     tst_expressionrole.qml \
     tst_filtercontainerattached.qml \
     tst_filtercontainers.qml \
+    tst_regexpfilter.qml \
     tst_regexprole.qml \
     tst_filtersorter.qml \
     tst_filterrole.qml \

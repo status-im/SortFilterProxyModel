@@ -83,6 +83,19 @@ Item {
         sourceModel: nested
         property var expectedData: ([{role1: 3, role2: 2, proxyRole: 42}, {role1: 4, role2: 2, proxyRole: 42}])
     }
+    ListModel {
+        id: stringModel
+        ListElement { name: "banana"; value: 3 }
+        ListElement { name: "apple"; value: 1 }
+        ListElement { name: "cherry"; value: 2 }
+        ListElement { name: "apricot"; value: 4 }
+    }
+    Component {
+        id: stringProxyComponent
+        SortFilterProxyModel {
+            sourceModel: stringModel
+        }
+    }
     TestCase {
         name: "BuiltinsFilterTests"
         function test_filterValue_data() {
@@ -99,6 +112,45 @@ Item {
                 data.push(proxyModel.get(i));
 
             compare(data, proxyModel.expectedData);
+        }
+
+        function names(proxyModel) {
+            var result = [];
+            for (var i = 0; i < proxyModel.count; i++)
+                result.push(proxyModel.get(i, "name"));
+            return result;
+        }
+
+        function test_filterPattern() {
+            var proxyModel = createTemporaryObject(stringProxyComponent, this,
+                                                   { filterRoleName: "name", filterPattern: "^ap" });
+            compare(names(proxyModel), ["apple", "apricot"]);
+
+            proxyModel.filterPattern = "an|ch";
+            compare(names(proxyModel), ["banana", "cherry"]);
+
+            proxyModel.filterPattern = "";
+            compare(names(proxyModel), ["banana", "apple", "cherry", "apricot"]);
+        }
+
+        function test_filterRoleNameChange() {
+            var proxyModel = createTemporaryObject(stringProxyComponent, this,
+                                                   { filterRoleName: "name", filterPattern: "3" });
+            compare(names(proxyModel), []);
+
+            proxyModel.filterRoleName = "value";
+            compare(names(proxyModel), ["banana"]);
+        }
+
+        function test_sortRoleName() {
+            var proxyModel = createTemporaryObject(stringProxyComponent, this, { sortRoleName: "name" });
+            compare(names(proxyModel), ["apple", "apricot", "banana", "cherry"]);
+
+            proxyModel.sortRoleName = "value";
+            compare(names(proxyModel), ["apple", "cherry", "banana", "apricot"]);
+
+            proxyModel.ascendingSortOrder = false;
+            compare(names(proxyModel), ["apricot", "banana", "cherry", "apple"]);
         }
     }
 }
