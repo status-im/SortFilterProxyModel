@@ -6,29 +6,24 @@ SortFilterProxyModel is an implementation of `QSortFilterProxyModel` convenientl
 This is a fork that combines the Qt6 support of
 [MenloSystems/SortFilterProxyModel](https://github.com/MenloSystems/SortFilterProxyModel) and
 [RaymiiOrg/SortFilterProxyModel](https://github.com/RaymiiOrg/SortFilterProxyModel)
-with a custom fixes and improvements. The library is intended to work on both Qt 5 and 6.
+with a custom fixes and improvements. The library requires Qt 6. The last version that supports Qt 5 is
+tagged [`qt5-last`](https://github.com/status-im/SortFilterProxyModel/tree/qt5-last).
 
 Install
 -------
-##### With [qpm](https://qpm.io) :
-1. `qpm install fr.grecko.sortfilterproxymodel`
-2. add `include(vendor/vendor.pri)` in your .pro if it is not already done
-3. `import SortFilterProxyModel 0.2` to use this library in your QML files
-
-##### Without qpm :
 1. clone or download this repository
 2. * `qmake` add `include  (<path/to/SortFilterProxyModel>/SortFilterProxyModel.pri)` in your `.pro`
    * `CMake` add $<TARGET_OBJECTS:SortFilterProxyModel> to the sources of your executable target in your cmake project
-3. `import SortFilterProxyModel 0.2` to use this library in your QML files
+3. `import SortFilterProxyModel` to use this library in your QML files
 
 Sample Usage
 ------------
 
 - You can do simple filtering and sorting with SortFilterProxyModel:
 ```qml
-import QtQuick 2.2
-import QtQuick.Controls 1.2
-import SortFilterProxyModel 0.2
+import QtQuick
+import QtQuick.Controls
+import SortFilterProxyModel
 
 ApplicationWindow {
     visible: true
@@ -119,7 +114,7 @@ This library is licensed under the MIT License.
 
 Documentation
 -------------
-This component is a subclass of [`QSortFilterProxyModel`](http://doc.qt.io/qt-5/qsortfilterproxymodel.html), to use it, you need to set the `sourceModel` property to a [`QAbstractItemModel*`](http://doc.qt.io/qt-5/qabstractitemmodel.html) with correct role names.
+This component is a subclass of [`QSortFilterProxyModel`](https://doc.qt.io/qt-6/qsortfilterproxymodel.html), to use it, you need to set the `sourceModel` property to a [`QAbstractItemModel*`](https://doc.qt.io/qt-6/qabstractitemmodel.html) with correct role names.
 This means you can use it with custom c++ models or `ListModel`, but not with JavaScript models like arrays, integers or object instances.
 
 The complete documentation reference is available here: https://okcerg.github.io/SortFilterProxyModel/
