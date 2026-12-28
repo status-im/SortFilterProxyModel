@@ -100,8 +100,8 @@ protected Q_SLOTS:
 private Q_SLOTS:
     void queueInvalidateFilter();
     void invalidateFilter();
-    void queueInvalidate();
-    void invalidate();
+    void queueResort();
+    void resort();
     void resetSortersByPriority();
     void updateRoleNames();
     void updateFilterRole();
@@ -113,6 +113,7 @@ private Q_SLOTS:
     void invalidateProxyRoles();
 
 private:
+    void runOrQueue(bool& queued, void (QQmlSortFilterProxyModel::*slot)());
     const QList<Sorter*>& sortersByPriority() const;
 
     void onFilterAppended(Filter* filter) override;
@@ -141,7 +142,7 @@ private:
     QVector<int> m_proxyRoleNumbers;
 
     bool m_invalidateFilterQueued = false;
-    bool m_invalidateQueued = false;
+    bool m_resortQueued = false;
     bool m_invalidateProxyRolesQueued = false;
 
     QObject* m_qtbug_57971_signalsContext = nullptr;

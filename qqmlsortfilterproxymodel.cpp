@@ -158,7 +158,7 @@ void QQmlSortFilterProxyModel::setAscendingSortOrder(bool ascendingSortOrder)
 
     m_ascendingSortOrder = ascendingSortOrder;
     Q_EMIT ascendingSortOrderChanged();
-    queueInvalidate();
+    queueResort();
 }
 
 /*!
@@ -201,7 +201,8 @@ void QQmlSortFilterProxyModel::componentComplete()
     for (const auto& proxyRole : std::as_const(m_proxyRoles))
         proxyRole->proxyModelCompleted(*this);
 
-    invalidate();
+    // There were no rows until now, so the accepted ones are inserted in the right order
+    invalidateFilter();
 }
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex& sourceIndex, const QString& roleName) const
@@ -328,8 +329,8 @@ bool QQmlSortFilterProxyModel::filterAcceptsRow(int source_row, const QModelInde
     // QML component construction: anything built in that window (a Repeater, say, which has
     // no delegate reuse) materialises a delegate per source row and discards it once
     // componentComplete() invalidates the filter. Exposing nothing instead is the safe half
-    // of that choice — componentComplete() calls invalidate(), so the accepted rows arrive
-    // through the normal path.
+    // of that choice — componentComplete() calls invalidateFilter(), so the accepted rows are
+    // inserted through the normal path.
     if (!m_completed)
         return false;
     QModelIndex sourceIndex = sourceModel()->index(source_row, 0, source_parent);
@@ -432,23 +433,26 @@ void QQmlSortFilterProxyModel::setSourceModel(QAbstractItemModel *sourceModel)
     }
 }
 
+// Runs the slot now, or once in the next event loop iteration if the proxy is delayed
+void QQmlSortFilterProxyModel::runOrQueue(bool& queued, void (QQmlSortFilterProxyModel::*slot)())
+{
+    if (!m_completed)
+        return;
+
+    if (!m_delayed)
+        (this->*slot)();
+    else if (!std::exchange(queued, true))
+        QMetaObject::invokeMethod(this, slot, Qt::QueuedConnection);
+}
+
 void QQmlSortFilterProxyModel::queueInvalidateFilter()
 {
-    if (m_delayed) {
-        if (!m_invalidateFilterQueued && !m_invalidateQueued) {
-            m_invalidateFilterQueued = true;
-            QMetaObject::invokeMethod(this, "invalidateFilter", Qt::QueuedConnection);
-        }
-    } else {
-        invalidateFilter();
-    }
+    runOrQueue(m_invalidateFilterQueued, &QQmlSortFilterProxyModel::invalidateFilter);
 }
 
 void QQmlSortFilterProxyModel::invalidateFilter()
 {
     m_invalidateFilterQueued = false;
-    if (!m_completed || m_invalidateQueued)
-        return;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
     // beginFilterChange() is skipped on purpose: it has to be called before the filter parameters
     // change, and it would build the mapping (filter all rows) of a proxy that nobody reads yet.
@@ -458,23 +462,27 @@ void QQmlSortFilterProxyModel::invalidateFilter()
 #endif
 }
 
-void QQmlSortFilterProxyModel::queueInvalidate()
+void QQmlSortFilterProxyModel::queueResort()
 {
-    if (m_delayed) {
-        if (!m_invalidateQueued) {
-            m_invalidateQueued = true;
-            QMetaObject::invokeMethod(this, "invalidate", Qt::QueuedConnection);
-        }
-    } else {
-        invalidate();
-    }
+    runOrQueue(m_resortQueued, &QQmlSortFilterProxyModel::resort);
 }
 
-void QQmlSortFilterProxyModel::invalidate()
+// Sorts the accepted rows in place. QSortFilterProxyModel::invalidate() would also filter all rows
+// again and hide added and removed rows in a layoutChanged without a hint, after which views
+// create all their delegates again.
+void QQmlSortFilterProxyModel::resort()
 {
-    m_invalidateQueued = false;
-    if (m_completed)
-        QSortFilterProxyModel::invalidate();
+    m_resortQueued = false;
+    // Each of these sorts only in one of the modes, even if nothing changes for the base class
+    if (dynamicSortFilter()) {
+        // The setter removes a binding of the property
+        auto binding = bindableDynamicSortFilter().takeBinding();
+        setDynamicSortFilter(true);
+        if (!binding.isNull())
+            bindableDynamicSortFilter().setBinding(binding);
+    } else {
+        sort(sortColumn(), sortOrder());
+    }
 }
 
 const QList<Sorter*>& QQmlSortFilterProxyModel::sortersByPriority() const
@@ -541,7 +549,7 @@ void QQmlSortFilterProxyModel::updateSortRole()
     if (!sortRoles.empty())
     {
         setSortRole(sortRoles.first());
-        queueInvalidate();
+        queueResort();
     }
 }
 
@@ -566,21 +574,17 @@ void QQmlSortFilterProxyModel::onDataChanged(const QModelIndex& topLeft, const Q
 
 void QQmlSortFilterProxyModel::queueInvalidateProxyRoles()
 {
-    queueInvalidate();
-    if (m_delayed) {
-        if (!m_invalidateProxyRolesQueued) {
-            m_invalidateProxyRolesQueued = true;
-            QMetaObject::invokeMethod(this, "invalidateProxyRoles", Qt::QueuedConnection);
-        }
-    } else {
-        invalidateProxyRoles();
-    }
+    // Filters and sorters can use proxy roles
+    queueInvalidateFilter();
+    if (!m_sorters.isEmpty() || !m_sortRoleName.isEmpty())
+        queueResort();
+    runOrQueue(m_invalidateProxyRolesQueued, &QQmlSortFilterProxyModel::invalidateProxyRoles);
 }
 
 void QQmlSortFilterProxyModel::invalidateProxyRoles()
 {
     m_invalidateProxyRolesQueued = false;
-    if (m_completed && rowCount() > 0)
+    if (rowCount() > 0)
         Q_EMIT dataChanged(index(0,0), index(rowCount() - 1, columnCount() - 1), m_proxyRoleNumbers);
 }
 
@@ -608,22 +612,22 @@ void QQmlSortFilterProxyModel::onSorterAppended(Sorter* sorter)
     if (m_completed)
         sorter->proxyModelCompleted(*this);
     m_sorterConnections.add(sorter, connect(sorter, &Sorter::priorityChanged, this, &QQmlSortFilterProxyModel::resetSortersByPriority));
-    m_sorterConnections.add(sorter, connect(sorter, &Sorter::invalidated, this, &QQmlSortFilterProxyModel::queueInvalidate));
+    m_sorterConnections.add(sorter, connect(sorter, &Sorter::invalidated, this, &QQmlSortFilterProxyModel::queueResort));
     resetSortersByPriority();
-    queueInvalidate();
+    queueResort();
 }
 
 void QQmlSortFilterProxyModel::onSorterRemoved(Sorter* sorter)
 {
     Q_UNUSED(sorter)
     resetSortersByPriority();
-    queueInvalidate();
+    queueResort();
 }
 
 void QQmlSortFilterProxyModel::onSortersCleared()
 {
     resetSortersByPriority();
-    queueInvalidate();
+    queueResort();
 }
 
 void QQmlSortFilterProxyModel::onProxyRoleAppended(ProxyRole *proxyRole)

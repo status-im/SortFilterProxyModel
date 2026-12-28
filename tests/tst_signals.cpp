@@ -141,6 +141,222 @@ private Q_SLOTS:
         QCOMPARE(recorder.rowCountChangesInLayoutChanged, 0);
     }
 
+    void sorterChange_data()
+    {
+        QTest::addColumn<bool>("delayed");
+        QTest::addColumn<bool>("dynamic");
+        QTest::newRow("immediate") << false << true;
+        QTest::newRow("delayed") << true << true;
+        QTest::newRow("not dynamic") << false << false;
+    }
+
+    // A sorter change only moves rows, so that views can keep their delegates
+    void sorterChange()
+    {
+        QFETCH(bool, delayed);
+        QFETCH(bool, dynamic);
+
+        TestModel source({"v", "w"});
+        source.append({1, 2});
+        source.append({2, 1});
+        source.append({3, 3});
+
+        qqsfpm::RangeFilter filter;
+        filter.setRoleName("v");
+        filter.setMaximumValue(2);
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        qqsfpm::RoleSorter otherSorter;
+        otherSorter.setRoleName("w");
+
+        QQmlSortFilterProxyModel proxy;
+        proxy.setDynamicSortFilter(dynamic);
+        proxy.appendFilter(&filter);
+        proxy.setSourceModel(&source);
+        proxy.setDelayed(delayed);
+        QCOMPARE(values(&proxy, "v"), QStringList({"1", "2"}));
+
+        QAbstractItemModelTester tester(&proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(&proxy);
+        const QPersistentModelIndex persistent = proxy.index(0, 0);
+
+        const auto check = [&] (const char* change, const QStringList& expected) {
+            QCoreApplication::processEvents();
+            QVERIFY2(values(&proxy, "v") == expected, change);
+            QVERIFY2(recorder.events == QStringList({"layoutChanged sort"}), qPrintable(change + (": " + recorder.events.join(", "))));
+            QCOMPARE(recorder.rowCountChangesInLayoutChanged, 0);
+            QCOMPARE(persistent.data(proxy.roleForName("v")), QVariant(1));
+            recorder.events.clear();
+        };
+
+        sorter.setAscendingOrder(false);
+        proxy.appendSorter(&sorter);
+        check("append", {"2", "1"});
+        sorter.setAscendingOrder(true);
+        check("order", {"1", "2"});
+        proxy.appendSorter(&otherSorter);
+        check("append second", {"1", "2"});
+        otherSorter.setPriority(1);
+        check("priority", {"2", "1"});
+        otherSorter.setEnabled(false);
+        check("disable", {"1", "2"});
+        otherSorter.setEnabled(true);
+        check("enable", {"2", "1"});
+        proxy.removeSorter(&otherSorter);
+        check("remove", {"1", "2"});
+        sorter.setRoleName("w");
+        check("role", {"2", "1"});
+        proxy.clearSorters();
+        check("clear", {"1", "2"});
+
+        QCOMPARE(proxy.dynamicSortFilter(), dynamic);
+    }
+
+    // Sorting in place uses the setter of the property, which removes a binding
+    void sorterChangeKeepsDynamicSortFilterBinding()
+    {
+        TestModel source({"v"});
+        source.append({1});
+        source.append({2});
+
+        const auto object = create(R"(
+            CountingProxyModel {
+                property bool dynamic: true
+                sourceModel: source
+                dynamicSortFilter: dynamic
+                sorters: RoleSorter { id: sorter; roleName: "v" }
+                property QtObject sorter: sorter
+            })", &source);
+        auto* proxy = qobject_cast<CountingProxyModel*>(object.get());
+        QVERIFY(proxy);
+        auto* sorter = qobject_cast<qqsfpm::Sorter*>(proxy->property("sorter").value<QObject*>());
+        QVERIFY(sorter);
+        QCOMPARE(values(proxy, "v"), QStringList({"1", "2"}));
+
+        SignalRecorder recorder(proxy);
+        sorter->setAscendingOrder(false);
+        QCOMPARE(values(proxy, "v"), QStringList({"2", "1"}));
+        QCOMPARE(recorder.events, QStringList({"layoutChanged sort"}));
+
+        proxy->setProperty("dynamic", false);
+        QCOMPARE(proxy->dynamicSortFilter(), false);
+        sorter->setAscendingOrder(true);
+        QCOMPARE(values(proxy, "v"), QStringList({"1", "2"}));
+        proxy->setProperty("dynamic", true);
+        QCOMPARE(proxy->dynamicSortFilter(), true);
+    }
+
+    // Both kinds of changes in one batch
+    void delayedFilterAndSorterChange()
+    {
+        TestModel source({"v"});
+        for (int i = 0; i < 5; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                property int minimum: 0
+                property bool ascending: true
+                sourceModel: source
+                delayed: true
+                filters: RangeFilter { roleName: "v"; minimumValue: minimum }
+                sorters: RoleSorter { roleName: "v"; ascendingOrder: ascending }
+            })", &source);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        QCOMPARE(proxy->rowCount(), 5);
+
+        QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(proxy);
+
+        proxy->setProperty("minimum", 2);
+        proxy->setProperty("ascending", false);
+        QCOMPARE(recorder.events, QStringList());
+        QCoreApplication::processEvents();
+        QCOMPARE(values(proxy, "v"), QStringList({"4", "3", "2"}));
+        QCOMPARE(recorder.events, QStringList({"removed 0-1", "layoutChanged sort"}));
+
+        recorder.events.clear();
+        proxy->setProperty("ascending", true);
+        proxy->setProperty("minimum", 1);
+        QCoreApplication::processEvents();
+        QCOMPARE(values(proxy, "v"), QStringList({"1", "2", "3", "4"}));
+        QCOMPARE(recorder.events.size(), 2);
+        QCOMPARE(recorder.events.filter("inserted").size(), 1);
+        QCOMPARE(recorder.events.filter("layoutChanged sort").size(), 1);
+        QCOMPARE(recorder.rowCountChangesInLayoutChanged, 0);
+    }
+
+    void proxyRoleChange_data() { filterChange_data(); }
+
+    // Rows can be filtered and sorted by a proxy role
+    void proxyRoleChange()
+    {
+        QFETCH(bool, delayed);
+
+        TestModel source({"v"});
+        for (int i = 0; i < 5; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                id: root
+                property int threshold: 0
+                sourceModel: source
+                proxyRoles: ExpressionRole { name: "accepted"; expression: model.v >= root.threshold }
+                filters: ValueFilter { roleName: "accepted"; value: true }
+                sorters: RoleSorter { roleName: "v" }
+            })", &source);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        proxy->setDelayed(delayed);
+        QCOMPARE(proxy->rowCount(), 5);
+
+        QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(proxy);
+
+        proxy->setProperty("threshold", 3);
+        QCoreApplication::processEvents();
+        QCOMPARE(values(proxy, "v"), QStringList({"3", "4"}));
+        QCOMPARE(recorder.events, QStringList({"removed 0-2", "layoutChanged sort", "dataChanged 0-1"}));
+
+        recorder.events.clear();
+        proxy->setProperty("threshold", 2);
+        QCoreApplication::processEvents();
+        QCOMPARE(values(proxy, "v"), QStringList({"2", "3", "4"}));
+        QCOMPARE(recorder.events, QStringList({"inserted 0-0", "layoutChanged sort", "dataChanged 0-2"}));
+        QCOMPARE(recorder.rowCountChangesInLayoutChanged, 0);
+    }
+
+    // A proxy without sorters does not emit layoutChanged, so a proxy using it as a source removes
+    // the rows with rowsRemoved
+    void proxyRoleChangeInSourceProxy()
+    {
+        TestModel source({"v"});
+        for (int i = 0; i < 5; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                id: root
+                property int threshold: 0
+                sourceModel: SortFilterProxyModel {
+                    sourceModel: source
+                    proxyRoles: ExpressionRole { name: "accepted"; expression: model.v >= root.threshold }
+                }
+                filters: ValueFilter { roleName: "accepted"; value: true }
+            })", &source);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        QCOMPARE(proxy->rowCount(), 5);
+
+        QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(proxy);
+        proxy->setProperty("threshold", 3);
+        QCOMPARE(values(proxy, "v"), QStringList({"3", "4"}));
+        QCOMPARE(recorder.events, QStringList({"removed 0-2", "dataChanged 0-1"}));
+    }
+
     // ListModel gets its roles with the first rows (QTBUG-57971)
     void firstInsertToEmptyListModel()
     {
@@ -340,8 +556,20 @@ private Q_SLOTS:
         proxy->setSourceModel(&source);
         QCOMPARE(proxy->rowCount(), 0);
 
+        // Changes made before the completion must not be repeated after it
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        sorter.setAscendingOrder(false);
+        proxy->setDelayed(true);
+        proxy->appendSorter(&sorter);
+
+        QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(proxy);
         component.completeCreate();
-        QCOMPARE(values(proxy, "v"), QStringList({"2", "3"}));
+        QCOMPARE(values(proxy, "v"), QStringList({"3", "2"}));
+        QCoreApplication::processEvents();
+        QCOMPARE(recorder.events, QStringList({"inserted 0-1"}));
+        proxy->clearSorters();
     }
 
     void expressionItemAddedLater_data()
@@ -615,8 +843,9 @@ private Q_SLOTS:
         }
     }
 
-    // Random changes of the source, the filter and the sorter; the content has to match a result
-    // computed independently and QAbstractItemModelTester must not complain.
+    // Random changes of the source, the filters, the sorter and the proxy role; the content has to
+    // match a result computed independently, QAbstractItemModelTester must not complain and rows
+    // must not appear or disappear in layoutChanged.
     void randomized()
     {
         QFETCH(bool, delayed);
@@ -634,10 +863,16 @@ private Q_SLOTS:
 
         const auto object = create(R"(
             SortFilterProxyModel {
+                id: root
                 property int minimum: 0
+                property int divisor: 1
                 property bool ascending: true
                 sourceModel: source
-                filters: RangeFilter { roleName: "v"; minimumValue: minimum }
+                proxyRoles: ExpressionRole { name: "remainder"; expression: model.v % root.divisor }
+                filters: [
+                    RangeFilter { roleName: "v"; minimumValue: minimum },
+                    ValueFilter { roleName: "remainder"; value: 0 }
+                ]
                 sorters: [
                     RoleSorter { roleName: "v"; ascendingOrder: ascending },
                     RoleSorter { roleName: "id" }
@@ -649,7 +884,10 @@ private Q_SLOTS:
 
         QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
 
+        SignalRecorder recorder(proxy);
+
         int minimum = 0;
+        int divisor = 1;
         bool ascending = true;
 
         const auto changeFilter = [&] {
@@ -660,10 +898,14 @@ private Q_SLOTS:
             ascending = !ascending;
             proxy->setProperty("ascending", ascending);
         };
+        const auto changeProxyRole = [&] {
+            divisor = 1 + random(3);
+            proxy->setProperty("divisor", divisor);
+        };
         const auto expectedIds = [&] {
             QList<TestModel::Row> rows;
             for (const TestModel::Row& row : source.rows()) {
-                if (row.at(1).toInt() >= minimum)
+                if (row.at(1).toInt() >= minimum && row.at(1).toInt() % divisor == 0)
                     rows << row;
             }
             std::sort(rows.begin(), rows.end(), [&](const TestModel::Row& a, const TestModel::Row& b) {
@@ -682,13 +924,16 @@ private Q_SLOTS:
         for (int step = 0; step < 200; ++step) {
             const int count = source.rowCount();
             const int row = count > 0 ? random(count) : -1;
-            const int operation = random(9);
+            const int operation = random(11);
 
             if (operation == 0) {
                 source.insert(random(count + 1), newRow());
             } else if (operation == 1 && row >= 0) {
                 source.remove(row);
             } else if (operation == 2 && row >= 0) {
+                // QSortFilterProxyModel turns it into layoutChanged and filters all rows again, so
+                // a filter change that is still delayed would be visible there
+                QCoreApplication::processEvents();
                 source.move(row, random(count + 1));
             } else if (operation == 3 && row >= 0) {
                 const int value = random(20);
@@ -702,7 +947,13 @@ private Q_SLOTS:
             } else if (operation == 7) {
                 changeFilter();
                 changeSorter();
-            } else if (operation == 8 && random(10) == 0) {
+            } else if (operation == 8) {
+                changeProxyRole();
+            } else if (operation == 9) {
+                changeSorter();
+                changeProxyRole();
+                changeFilter();
+            } else if (operation == 10 && random(10) == 0) {
                 QList<TestModel::Row> rows;
                 for (int i = 0; i < 20; ++i)
                     rows << newRow();
@@ -715,6 +966,7 @@ private Q_SLOTS:
             QCoreApplication::processEvents();
 
             QVERIFY2(!QTest::currentTestFailed(), qPrintable(QStringLiteral("step %1, operation %2").arg(step).arg(operation)));
+            QCOMPARE(recorder.rowCountChangesInLayoutChanged, 0);
             const QStringList ids = values(proxy, "id");
             const QStringList expected = expectedIds();
             QVERIFY2(ids == expected, qPrintable(QStringLiteral("step %1, operation %2: got %3, expected %4")
