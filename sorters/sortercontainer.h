@@ -5,6 +5,7 @@
 #include <QQmlListProperty>
 #include <QQmlEngine>
 #include <QPointer>
+#include "itemconnections.h"
 
 namespace qqsfpm {
 
@@ -24,6 +25,7 @@ public:
 
 protected:
     QList<Sorter*> m_sorters;
+    ItemConnections m_sorterConnections;
 
 private:
     virtual void onSorterAppended(Sorter* sorter) = 0;

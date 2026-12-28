@@ -29,12 +29,15 @@ void FilterContainer::appendFilter(Filter* filter)
 void FilterContainer::removeFilter(Filter* filter)
 {
     m_filters.removeOne(filter);
+    if (!m_filters.contains(filter))
+        m_filterConnections.disconnectItem(filter);
     onFilterRemoved(filter);
 }
 
 void FilterContainer::clearFilters()
 {
     m_filters.clear();
+    m_filterConnections.disconnectAll();
     onFiltersCleared();
 }
 

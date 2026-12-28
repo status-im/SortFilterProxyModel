@@ -16,12 +16,15 @@ void ProxyRoleContainer::appendProxyRole(ProxyRole* proxyRole)
 void ProxyRoleContainer::removeProxyRole(ProxyRole* proxyRole)
 {
     m_proxyRoles.removeOne(proxyRole);
+    if (!m_proxyRoles.contains(proxyRole))
+        m_proxyRoleConnections.disconnectItem(proxyRole);
     onProxyRoleRemoved(proxyRole);
 }
 
 void ProxyRoleContainer::clearProxyRoles()
 {
     m_proxyRoles.clear();
+    m_proxyRoleConnections.disconnectAll();
     onProxyRolesCleared();
 }
 

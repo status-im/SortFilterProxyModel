@@ -38,13 +38,13 @@ namespace qqsfpm {
 
 void FilterRole::onFilterAppended(Filter* filter)
 {
-    connect(filter, &Filter::invalidated, this, &FilterRole::invalidate);
+    m_filterConnections.add(filter, connect(filter, &Filter::invalidated, this, &FilterRole::invalidate));
     invalidate();
 }
 
 void FilterRole::onFilterRemoved(Filter* filter)
 {
-    disconnect(filter, &Filter::invalidated, this, &FilterRole::invalidate);
+    Q_UNUSED(filter)
     invalidate();
 }
 

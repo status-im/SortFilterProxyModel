@@ -149,9 +149,9 @@ QVariant SwitchRole::data(const QModelIndex &sourceIndex, const QQmlSortFilterPr
 
 void SwitchRole::onFilterAppended(Filter *filter)
 {
-    connect(filter, &Filter::invalidated, this, &SwitchRole::invalidate);
+    m_filterConnections.add(filter, connect(filter, &Filter::invalidated, this, &SwitchRole::invalidate));
     auto attached = static_cast<SwitchRoleAttached*>(qmlAttachedPropertiesObject<SwitchRole>(filter, true));
-    connect(attached, &SwitchRoleAttached::valueChanged, this, &SwitchRole::invalidate);
+    m_filterConnections.add(filter, connect(attached, &SwitchRoleAttached::valueChanged, this, &SwitchRole::invalidate));
     invalidate();
 }
 

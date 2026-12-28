@@ -8,11 +8,36 @@
 #include <algorithm>
 #include <memory>
 
+#include "filters/filter.h"
+#include "proxyroles/proxyrole.h"
 #include "qqmlsortfilterproxymodel.h"
 #include "signalrecorder.h"
+#include "sorters/sorter.h"
 #include "testmodel.h"
 
 using qqsfpm::QQmlSortFilterProxyModel;
+
+// Counts how many times rows are filtered and compared
+class CountingProxyModel : public QQmlSortFilterProxyModel
+{
+    Q_OBJECT
+
+public:
+    mutable int calls = 0;
+
+protected:
+    bool filterAcceptsRow(int sourceRow, const QModelIndex& sourceParent) const override
+    {
+        ++calls;
+        return QQmlSortFilterProxyModel::filterAcceptsRow(sourceRow, sourceParent);
+    }
+
+    bool lessThan(const QModelIndex& left, const QModelIndex& right) const override
+    {
+        ++calls;
+        return QQmlSortFilterProxyModel::lessThan(left, right);
+    }
+};
 
 class TestSignals : public QObject
 {
@@ -26,7 +51,7 @@ private:
     {
         m_engine.rootContext()->setContextProperty(QStringLiteral("source"), source);
         QQmlComponent component(&m_engine);
-        component.setData("import QtQml\nimport QtQml.Models\nimport SortFilterProxyModel\n" + qml, {});
+        component.setData("import QtQml\nimport QtQml.Models\nimport SortFilterProxyModel\nimport SortFilterProxyModelTests\n" + qml, {});
         std::unique_ptr<QObject> object(component.create());
         if (!object)
             qWarning() << component.errors();
@@ -42,7 +67,31 @@ private:
         return result;
     }
 
+    enum ContainerAction { Append, Remove, Clear };
+
+    static void apply(ContainerAction action, QObject* container, QObject* item)
+    {
+        if (auto* filter = qobject_cast<qqsfpm::Filter*>(item)) {
+            auto* filters = qobject_cast<qqsfpm::FilterContainer*>(container);
+            action == Append ? filters->appendFilter(filter)
+                             : action == Remove ? filters->removeFilter(filter) : filters->clearFilters();
+        } else if (auto* sorter = qobject_cast<qqsfpm::Sorter*>(item)) {
+            auto* sorters = qobject_cast<qqsfpm::SorterContainer*>(container);
+            action == Append ? sorters->appendSorter(sorter)
+                             : action == Remove ? sorters->removeSorter(sorter) : sorters->clearSorters();
+        } else if (auto* proxyRole = qobject_cast<qqsfpm::ProxyRole*>(item)) {
+            auto* proxyRoles = qobject_cast<qqsfpm::ProxyRoleContainer*>(container);
+            action == Append ? proxyRoles->appendProxyRole(proxyRole)
+                             : action == Remove ? proxyRoles->removeProxyRole(proxyRole) : proxyRoles->clearProxyRoles();
+        }
+    }
+
 private Q_SLOTS:
+    void initTestCase()
+    {
+        qmlRegisterType<CountingProxyModel>("SortFilterProxyModelTests", 1, 0, "CountingProxyModel");
+    }
+
     void filterChange_data()
     {
         QTest::addColumn<bool>("delayed");
@@ -200,6 +249,104 @@ private Q_SLOTS:
         proxy->setProperty("separator", "+");
         QCOMPARE(recorder.events.filter("dataChanged"), QStringList({"dataChanged 0-0"}));
         QCOMPARE(proxy->get(0, "joined"), QVariant("100+100"));
+    }
+
+    void removedItems_data()
+    {
+        QTest::addColumn<QByteArray>("container");
+        QTest::addColumn<QByteArray>("item");
+        QTest::addColumn<QByteArray>("property");
+        QTest::addColumn<QVariant>("value");
+
+        const QByteArray filter = "RangeFilter { roleName: \"v\"; minimumValue: 0 }";
+        const QByteArray sorter = "RoleSorter { roleName: \"v\" }";
+        const QByteArray proxyRole = "JoinRole { name: \"joined\"; roleNames: [\"v\"] }";
+
+        QTest::newRow("filter in proxy") << QByteArray("proxy") << filter << QByteArray("minimumValue") << QVariant(-1);
+        for (const char* container : {"allOf", "filterSorter", "filterRole", "switchRole"})
+            QTest::addRow("filter in %s", container) << QByteArray(container) << filter << QByteArray("minimumValue") << QVariant(-1);
+        QTest::newRow("sorter in proxy") << QByteArray("proxy") << sorter << QByteArray("ascendingOrder") << QVariant(false);
+        QTest::newRow("proxy role in proxy") << QByteArray("proxy") << proxyRole << QByteArray("separator") << QVariant("-");
+    }
+
+    // Items removed from their container must not affect the proxy any more
+    void removedItems()
+    {
+        QFETCH(QByteArray, container);
+        QFETCH(QByteArray, item);
+        QFETCH(QByteArray, property);
+        QFETCH(QVariant, value);
+
+        TestModel source({"v"});
+        for (int i = 0; i < 5; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            QtObject {
+                property QtObject proxy: CountingProxyModel {
+                    sourceModel: source
+                    filters: AllOf { id: allOfFilter }
+                    sorters: FilterSorter { id: sorter }
+                    proxyRoles: [
+                        FilterRole { id: role; name: "filterRole" },
+                        SwitchRole { id: switchingRole; name: "switchRole" }
+                    ]
+                }
+                property QtObject allOf: allOfFilter
+                property QtObject filterSorter: sorter
+                property QtObject filterRole: role
+                property QtObject switchRole: switchingRole
+                property QtObject item: )" + item + "}", &source);
+        QVERIFY(object);
+        auto* proxy = qobject_cast<CountingProxyModel*>(object->property("proxy").value<QObject*>());
+        auto* containerObject = object->property(container).value<QObject*>();
+        auto* itemObject = object->property("item").value<QObject*>();
+        QVERIFY(proxy && containerObject && itemObject);
+        SignalRecorder recorder(proxy);
+
+        // Changes the item and changes it back
+        const auto callsForChange = [&] {
+            const QVariant initial = itemObject->property(property);
+            proxy->rowCount();
+            proxy->calls = 0;
+            recorder.events.clear();
+            itemObject->setProperty(property, value);
+            itemObject->setProperty(property, initial);
+            proxy->rowCount();
+            return proxy->calls;
+        };
+
+        apply(Append, containerObject, itemObject);
+        const int calls = callsForChange();
+        QVERIFY(calls > 0);
+
+        apply(Remove, containerObject, itemObject);
+        QCOMPARE(callsForChange(), 0);
+        QCOMPARE(recorder.events, QStringList());
+
+        apply(Append, containerObject, itemObject);
+        QCOMPARE(callsForChange(), calls);
+
+        apply(Clear, containerObject, itemObject);
+        QCOMPARE(callsForChange(), 0);
+        QCOMPARE(recorder.events, QStringList());
+    }
+
+    // The container must not touch a filter that was destroyed while it was on the list
+    void clearFiltersAfterDestruction()
+    {
+        TestModel source({"v"});
+        source.append({1});
+        auto filter = create("RangeFilter { roleName: \"v\"; minimumValue: 2 }");
+        const auto object = create("SortFilterProxyModel { sourceModel: source }", &source);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy && filter);
+
+        proxy->appendFilter(qobject_cast<qqsfpm::Filter*>(filter.get()));
+        QCOMPARE(proxy->rowCount(), 0);
+        filter.reset();
+        proxy->clearFilters();
+        QCOMPARE(proxy->rowCount(), 1);
     }
 
     void randomized_data()

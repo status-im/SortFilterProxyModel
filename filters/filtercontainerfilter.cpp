@@ -11,7 +11,7 @@ void FilterContainerFilter::proxyModelCompleted(const QQmlSortFilterProxyModel& 
 
 void FilterContainerFilter::onFilterAppended(Filter* filter)
 {
-    connect(filter, &Filter::invalidated, this, &FilterContainerFilter::invalidate);
+    m_filterConnections.add(filter, connect(filter, &Filter::invalidated, this, &FilterContainerFilter::invalidate));
     invalidate();
 }
 

@@ -57,6 +57,7 @@ Group {
         "sorters/sortersqmltypes.cpp",
         "sorters/stringsorter.cpp",
         "sorters/stringsorter.h",
+        "itemconnections.h",
         "qqmlsortfilterproxymodel.cpp",
         "qqmlsortfilterproxymodel.h",
         "qqmlsortfilterproxymodeltypes.cpp",

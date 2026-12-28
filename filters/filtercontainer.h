@@ -5,6 +5,7 @@
 #include <QQmlListProperty>
 #include <QQmlEngine>
 #include <QPointer>
+#include "itemconnections.h"
 
 namespace qqsfpm {
 
@@ -24,6 +25,7 @@ public:
 
 protected:
     QList<Filter*> m_filters;
+    ItemConnections m_filterConnections;
 
 private:
     virtual void onFilterAppended(Filter* filter) = 0;

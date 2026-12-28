@@ -55,13 +55,13 @@ void FilterSorter::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyMode
 
 void FilterSorter::onFilterAppended(Filter* filter)
 {
-    connect(filter, &Filter::invalidated, this, &FilterSorter::invalidate);
+    m_filterConnections.add(filter, connect(filter, &Filter::invalidated, this, &FilterSorter::invalidate));
     invalidate();
 }
 
 void FilterSorter::onFilterRemoved(Filter* filter)
 {
-    disconnect(filter, &Filter::invalidated, this, &FilterSorter::invalidate);
+    Q_UNUSED(filter)
     invalidate();
 }
 

@@ -29,12 +29,15 @@ void SorterContainer::appendSorter(Sorter* sorter)
 void SorterContainer::removeSorter(Sorter *sorter)
 {
     m_sorters.removeOne(sorter);
+    if (!m_sorters.contains(sorter))
+        m_sorterConnections.disconnectItem(sorter);
     onSorterRemoved(sorter);
 }
 
 void SorterContainer::clearSorters()
 {
     m_sorters.clear();
+    m_sorterConnections.disconnectAll();
     onSortersCleared();
 }
 

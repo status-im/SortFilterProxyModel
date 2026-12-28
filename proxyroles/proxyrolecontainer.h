@@ -3,6 +3,7 @@
 
 #include <QList>
 #include <QQmlListProperty>
+#include "itemconnections.h"
 
 namespace qqsfpm {
 
@@ -22,6 +23,7 @@ public:
 
 protected:
     QList<ProxyRole*> m_proxyRoles;
+    ItemConnections m_proxyRoleConnections;
 
 private:
     virtual void onProxyRoleAppended(ProxyRole* proxyRole) = 0;
