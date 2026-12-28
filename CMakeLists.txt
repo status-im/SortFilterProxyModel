@@ -4,6 +4,8 @@ project(SortFilterProxyModel)
 
 set(CMAKE_CXX_STANDARD 17)
 
+option(SFPM_BUILD_TESTS "Build the SortFilterProxyModel tests" OFF)
+
 find_package(Qt6 REQUIRED COMPONENTS
     Core
     Qml
@@ -61,3 +63,8 @@ target_include_directories(SortFilterProxyModel PUBLIC
     $<TARGET_PROPERTY:Qt::Core,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:Qt::Qml,INTERFACE_INCLUDE_DIRECTORIES>
 )
+
+if (SFPM_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
