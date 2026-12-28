@@ -1,5 +1,6 @@
 #include "joinrole.h"
 #include "qqmlsortfilterproxymodel.h"
+#include <utility>
 
 namespace qqsfpm {
 
@@ -71,7 +72,7 @@ QVariant JoinRole::data(const QModelIndex &sourceIndex, const QQmlSortFilterProx
 {
     QString result;
 
-    for (const QString& roleName : qAsConst(m_roleNames))
+    for (const QString& roleName : std::as_const(m_roleNames))
         result += proxyModel.sourceData(sourceIndex, roleName).toString() + m_separator;
 
     if (!m_roleNames.isEmpty())

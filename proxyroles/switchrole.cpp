@@ -2,6 +2,7 @@
 #include "qqmlsortfilterproxymodel.h"
 #include "filters/filter.h"
 #include <QtQml>
+#include <utility>
 
 namespace qqsfpm {
 
@@ -113,7 +114,7 @@ void SwitchRole::setDefaultValue(const QVariant& defaultValue)
 
 void SwitchRole::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyModel)
 {
-    for (Filter* filter : qAsConst(m_filters))
+    for (Filter* filter : std::as_const(m_filters))
         filter->proxyModelCompleted(proxyModel);
 }
 
@@ -124,7 +125,7 @@ SwitchRoleAttached* SwitchRole::qmlAttachedProperties(QObject* object)
 
 QVariant SwitchRole::data(const QModelIndex &sourceIndex, const QQmlSortFilterProxyModel &proxyModel)
 {
-    for (auto filter: qAsConst(m_filters)) {
+    for (auto filter: std::as_const(m_filters)) {
         if (!filter->enabled())
             continue;
         if (filter->filterAcceptsRow(sourceIndex, proxyModel)) {

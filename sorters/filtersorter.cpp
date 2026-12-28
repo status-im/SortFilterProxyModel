@@ -1,5 +1,6 @@
 #include "filtersorter.h"
 #include "filters/filter.h"
+#include <utility>
 
 namespace qqsfpm {
 
@@ -48,7 +49,7 @@ int FilterSorter::compare(const QModelIndex& sourceLeft, const QModelIndex& sour
 
 void FilterSorter::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyModel)
 {
-    for (Filter* filter : qAsConst(m_filters))
+    for (Filter* filter : std::as_const(m_filters))
         filter->proxyModelCompleted(proxyModel);
 }
 

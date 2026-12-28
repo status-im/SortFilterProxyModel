@@ -1,10 +1,11 @@
 #include "filtercontainerfilter.h"
+#include <utility>
 
 namespace qqsfpm {
 
 void FilterContainerFilter::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyModel)
 {
-    for (Filter* filter : qAsConst(m_filters))
+    for (Filter* filter : std::as_const(m_filters))
         filter->proxyModelCompleted(proxyModel);
 }
 

@@ -1,6 +1,7 @@
 #include "qqmlsortfilterproxymodel.h"
 #include <QtQml>
 #include <algorithm>
+#include <utility>
 #include "filters/filter.h"
 #include "sorters/sorter.h"
 #include "proxyroles/proxyrole.h"
@@ -191,11 +192,11 @@ void QQmlSortFilterProxyModel::componentComplete()
 {
     m_completed = true;
 
-    for (const auto& filter : qAsConst(m_filters))
+    for (const auto& filter : std::as_const(m_filters))
         filter->proxyModelCompleted(*this);
-    for (const auto& sorter : qAsConst(m_sorters))
+    for (const auto& sorter : std::as_const(m_sorters))
         sorter->proxyModelCompleted(*this);
-    for (const auto& proxyRole : qAsConst(m_proxyRoles))
+    for (const auto& proxyRole : std::as_const(m_proxyRoles))
         proxyRole->proxyModelCompleted(*this);
 
     invalidate();
@@ -438,8 +439,15 @@ void QQmlSortFilterProxyModel::queueInvalidateFilter()
 void QQmlSortFilterProxyModel::invalidateFilter()
 {
     m_invalidateFilterQueued = false;
-    if (m_completed && !m_invalidateQueued)
-        QSortFilterProxyModel::invalidateFilter();
+    if (!m_completed || m_invalidateQueued)
+        return;
+#if QT_VERSION >= QT_VERSION_CHECK(6, 10, 0)
+    // beginFilterChange() is skipped on purpose: it has to be called before the filter parameters
+    // change, and it would build the mapping (filter all rows) of a proxy that nobody reads yet.
+    endFilterChange();
+#else
+    QSortFilterProxyModel::invalidateFilter();
+#endif
 }
 
 void QQmlSortFilterProxyModel::queueInvalidate()
@@ -472,7 +480,7 @@ void QQmlSortFilterProxyModel::updateRoleNames()
     auto roles = m_roleNames.keys();
     auto maxIt = std::max_element(roles.cbegin(), roles.cend());
     int maxRole = maxIt != roles.cend() ? *maxIt : -1;
-    for (auto proxyRole : qAsConst(m_proxyRoles)) {
+    for (auto proxyRole : std::as_const(m_proxyRoles)) {
         const auto proxyRoleNames = proxyRole->names();
         for (const auto &roleName : proxyRoleNames) {
             ++maxRole;
