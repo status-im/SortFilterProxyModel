@@ -439,6 +439,71 @@ private Q_SLOTS:
         QCOMPARE(values(&proxy, "id"), QStringList({"0", "1", "2", "3"}));
     }
 
+    // Filters, sorters and proxy roles find roles by name, also after the role ids change
+    void changedRoleIds()
+    {
+        const auto check = [] (const QQmlSortFilterProxyModel& proxy) {
+            QCOMPARE(values(&proxy, "v"), QStringList({"3", "2"}));
+            QCOMPARE(values(&proxy, "joined"), QStringList({"3 a", "2 a"}));
+            const auto roleNames = proxy.roleNames();
+            for (auto it = roleNames.cbegin(); it != roleNames.cend(); ++it)
+                QCOMPARE(proxy.roleForName(it.value()), it.key());
+        };
+
+        TestModel source({"v", "group"});
+        source.reset({{1, "b"}, {2, "a"}, {3, "a"}});
+
+        qqsfpm::RangeFilter filter;
+        filter.setRoleName("v");
+        filter.setMinimumValue(2);
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        sorter.setAscendingOrder(false);
+        qqsfpm::JoinRole role;
+        role.setName("joined");
+        role.setRoleNames({"v", "group"});
+
+        QQmlSortFilterProxyModel proxy;
+        proxy.appendFilter(&filter);
+        proxy.appendSorter(&sorter);
+        proxy.appendProxyRole(&role);
+        QCOMPARE(proxy.roleForName("v"), -1);
+
+        proxy.setSourceModel(&source);
+        check(proxy);
+
+        source.reset({"other", "group", "v"}, {{9, "b", 1}, {8, "a", 2}, {7, "a", 3}});
+        check(proxy);
+        QVERIFY(proxy.roleForName("other") != -1);
+
+        TestModel anotherSource({"group", "v"});
+        anotherSource.reset({{"b", 1}, {"a", 2}, {"a", 3}});
+        proxy.setSourceModel(&anotherSource);
+        check(proxy);
+        QCOMPARE(proxy.roleForName("other"), -1);
+
+        role.setName("renamed");
+        QCOMPARE(proxy.roleForName("joined"), -1);
+        QCOMPARE(values(&proxy, "renamed"), QStringList({"3 a", "2 a"}));
+
+        proxy.setSourceModel(nullptr);
+        QCOMPARE(proxy.roleForName("v"), -1);
+    }
+
+    // Which role wins is not defined, but it has to be the same one everywhere
+    void duplicateRoleNames()
+    {
+        TestModel source({"v", "v", "other"});
+        source.append({1, 2, 3});
+
+        QQmlSortFilterProxyModel proxy;
+        proxy.setSourceModel(&source);
+
+        const int role = proxy.roleNames().key("v");
+        QCOMPARE(proxy.roleForName("v"), role);
+        QCOMPARE(proxy.sourceData(source.index(0), QString("v")), source.data(source.index(0), role));
+    }
+
     void removedItems_data()
     {
         QTest::addColumn<QByteArray>("container");

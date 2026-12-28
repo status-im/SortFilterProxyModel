@@ -206,7 +206,9 @@ void QQmlSortFilterProxyModel::componentComplete()
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex& sourceIndex, const QString& roleName) const
 {
-    int role = roleNames().key(roleName.toUtf8());
+    // The source may have got its roles without a reset, then they are not known here yet
+    const int role = m_roleNames.isEmpty() ? roleNames().key(roleName.toUtf8())
+                                           : m_roleIds.value(roleName);
     return sourceData(sourceIndex, role);
 }
 
@@ -241,7 +243,7 @@ QHash<int, QByteArray> QQmlSortFilterProxyModel::roleNames() const
 
 int QQmlSortFilterProxyModel::roleForName(const QString& roleName) const
 {
-    return m_roleNames.key(roleName.toUtf8(), -1);
+    return m_roleIds.value(roleName, -1);
 }
 
 /*!
@@ -495,6 +497,7 @@ void QQmlSortFilterProxyModel::resetSortersByPriority()
 void QQmlSortFilterProxyModel::updateRoleNames()
 {
     m_roleNames.clear();
+    m_roleIds.clear();
     m_proxyRoleMap.clear();
     m_proxyRoleNumbers.clear();
     if (!sourceModel())
@@ -513,6 +516,13 @@ void QQmlSortFilterProxyModel::updateRoleNames()
             m_proxyRoleMap[maxRole] = {proxyRole, roleName};
             m_proxyRoleNumbers.append(maxRole);
         }
+    }
+
+    // For a name used by several roles keep the first one, like QHash::key()
+    for (auto it = m_roleNames.cbegin(); it != m_roleNames.cend(); ++it) {
+        const QString roleName = QString::fromUtf8(it.value());
+        if (!m_roleIds.contains(roleName))
+            m_roleIds.insert(roleName, it.key());
     }
 }
 
@@ -543,7 +553,6 @@ void QQmlSortFilterProxyModel::updateRoles()
 
 void QQmlSortFilterProxyModel::initRoles()
 {
-    disconnect(sourceModel(), &QAbstractItemModel::rowsInserted, this, &QQmlSortFilterProxyModel::initRoles);
     resetInternalData();
     updateRoles();
 }
@@ -573,15 +582,6 @@ void QQmlSortFilterProxyModel::invalidateProxyRoles()
     m_invalidateProxyRolesQueued = false;
     if (m_completed && rowCount() > 0)
         Q_EMIT dataChanged(index(0,0), index(rowCount() - 1, columnCount() - 1), m_proxyRoleNumbers);
-}
-
-QVariantMap QQmlSortFilterProxyModel::modelDataMap(const QModelIndex& modelIndex) const
-{
-    QVariantMap map;
-    QHash<int, QByteArray> roles = roleNames();
-    for (auto it = roles.cbegin(); it != roles.cend(); ++it)
-        map.insert(it.value(), sourceModel()->data(modelIndex, it.key()));
-    return map;
 }
 
 void QQmlSortFilterProxyModel::onFilterAppended(Filter* filter)

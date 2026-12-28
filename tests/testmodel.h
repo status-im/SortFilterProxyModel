@@ -74,9 +74,12 @@ public:
         Q_EMIT dataChanged(changed, changed, reportRole ? QList<int>{Qt::UserRole + column} : QList<int>{});
     }
 
-    void reset(const QList<Row>& rows)
+    void reset(const QList<Row>& rows) { reset(m_roles, rows); }
+
+    void reset(const QStringList& roles, const QList<Row>& rows)
     {
         beginResetModel();
+        m_roles = roles;
         m_rows = rows;
         endResetModel();
     }

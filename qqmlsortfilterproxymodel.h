@@ -113,7 +113,6 @@ private Q_SLOTS:
     void invalidateProxyRoles();
 
 private:
-    QVariantMap modelDataMap(const QModelIndex& modelIndex) const;
     const QList<Sorter*>& sortersByPriority() const;
 
     void onFilterAppended(Filter* filter) override;
@@ -137,6 +136,7 @@ private:
     bool m_completed = true;
     mutable QList<Sorter*> m_sortersByPriority; // built when needed, empty after a change
     QHash<int, QByteArray> m_roleNames;
+    QHash<QString, int> m_roleIds; // the reverse of m_roleNames
     QHash<int, QPair<ProxyRole*, QString>> m_proxyRoleMap;
     QVector<int> m_proxyRoleNumbers;
 
