@@ -8,10 +8,16 @@
 #include <algorithm>
 #include <memory>
 
+#include "filters/expressionfilter.h"
 #include "filters/filter.h"
+#include "filters/rangefilter.h"
+#include "proxyroles/expressionrole.h"
+#include "proxyroles/joinrole.h"
 #include "proxyroles/proxyrole.h"
 #include "qqmlsortfilterproxymodel.h"
 #include "signalrecorder.h"
+#include "sorters/expressionsorter.h"
+#include "sorters/rolesorter.h"
 #include "sorters/sorter.h"
 #include "testmodel.h"
 
@@ -249,6 +255,93 @@ private Q_SLOTS:
         proxy->setProperty("separator", "+");
         QCOMPARE(recorder.events.filter("dataChanged"), QStringList({"dataChanged 0-0"}));
         QCOMPARE(proxy->get(0, "joined"), QVariant("100+100"));
+    }
+
+    // Nobody calls classBegin() and componentComplete() on a proxy created in C++
+    void createdInCpp()
+    {
+        TestModel source({"v", "group"});
+        for (int i = 0; i < 4; ++i)
+            source.append({i, i % 2});
+
+        QQmlSortFilterProxyModel proxy;
+        QAbstractItemModelTester tester(&proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(&proxy);
+
+        proxy.setSourceModel(&source);
+        QCOMPARE(values(&proxy, "v"), QStringList({"0", "1", "2", "3"}));
+        QCOMPARE(recorder.events, QStringList({"reset"}));
+
+        source.append({4, 0});
+        QCOMPARE(values(&proxy, "v"), QStringList({"0", "1", "2", "3", "4"}));
+
+        qqsfpm::RoleSorter sorter;
+        sorter.setRoleName("v");
+        sorter.setAscendingOrder(false);
+        proxy.appendSorter(&sorter);
+        QCOMPARE(values(&proxy, "v"), QStringList({"4", "3", "2", "1", "0"}));
+
+        qqsfpm::RangeFilter filter;
+        filter.setRoleName("v");
+        filter.setMinimumValue(1);
+        proxy.appendFilter(&filter);
+        QCOMPARE(values(&proxy, "v"), QStringList({"4", "3", "2", "1"}));
+
+        proxy.setFilterRoleName("group");
+        proxy.setFilterValue(0);
+        QCOMPARE(values(&proxy, "v"), QStringList({"4", "2"}));
+
+        qqsfpm::JoinRole role;
+        role.setName("joined");
+        role.setRoleNames({"v", "group"});
+        proxy.appendProxyRole(&role);
+        QCOMPARE(values(&proxy, "joined"), QStringList({"4 0", "2 0"}));
+    }
+
+    // Created in C++, without a QML context
+    void expressionItemsWithoutContext()
+    {
+        TestModel source({"v"});
+        source.append({1});
+
+        qqsfpm::ExpressionFilter filter;
+        qqsfpm::ExpressionSorter sorter;
+        qqsfpm::ExpressionRole role;
+        role.setName("expression");
+
+        QQmlSortFilterProxyModel proxy;
+        proxy.setSourceModel(&source);
+        proxy.appendFilter(&filter);
+        proxy.appendSorter(&sorter);
+        proxy.appendProxyRole(&role);
+        QCOMPARE(proxy.rowCount(), 1);
+        QCOMPARE(proxy.get(0, "expression"), QVariant());
+    }
+
+    // A proxy under construction in QML has no rows, otherwise views would create delegates also
+    // for the rows that are filtered out later
+    void noRowsBeforeQmlCompletion()
+    {
+        TestModel source({"v"});
+        for (int i = 0; i < 4; ++i)
+            source.append({i});
+
+        m_engine.rootContext()->setContextProperty("source", &source);
+        QQmlComponent component(&m_engine);
+        component.setData(R"(
+            import SortFilterProxyModel
+            SortFilterProxyModel {
+                sourceModel: source
+                filters: RangeFilter { roleName: "v"; minimumValue: 2 }
+            })", {});
+        const std::unique_ptr<QObject> object(component.beginCreate(m_engine.rootContext()));
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        proxy->setSourceModel(&source);
+        QCOMPARE(proxy->rowCount(), 0);
+
+        component.completeCreate();
+        QCOMPARE(values(proxy, "v"), QStringList({"2", "3"}));
     }
 
     void expressionItemAddedLater_data()

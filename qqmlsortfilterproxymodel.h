@@ -131,7 +131,8 @@ private:
     QVariant m_filterValue;
     QString m_sortRoleName;
     bool m_ascendingSortOrder = true;
-    bool m_completed = false;
+    // false only while the QML engine creates the proxy, between classBegin() and componentComplete()
+    bool m_completed = true;
     QHash<int, QByteArray> m_roleNames;
     QHash<int, QPair<ProxyRole*, QString>> m_proxyRoleMap;
     QVector<int> m_proxyRoleNumbers;

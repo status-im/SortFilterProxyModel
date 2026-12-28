@@ -35,6 +35,8 @@ QQmlSortFilterProxyModel::QQmlSortFilterProxyModel(QObject *parent) :
     connect(this, &QAbstractItemModel::layoutChanged, this, &QQmlSortFilterProxyModel::countChanged);
     connect(this, &QAbstractItemModel::dataChanged, this, &QQmlSortFilterProxyModel::onDataChanged);
     setDynamicSortFilter(true);
+    // Without a sort column the sorters are not used
+    QSortFilterProxyModel::sort(0);
 }
 
 /*!
@@ -185,7 +187,7 @@ void QQmlSortFilterProxyModel::setAscendingSortOrder(bool ascendingSortOrder)
 
 void QQmlSortFilterProxyModel::classBegin()
 {
-
+    m_completed = false;
 }
 
 void QQmlSortFilterProxyModel::componentComplete()
@@ -200,7 +202,6 @@ void QQmlSortFilterProxyModel::componentComplete()
         proxyRole->proxyModelCompleted(*this);
 
     invalidate();
-    sort(0);
 }
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex& sourceIndex, const QString& roleName) const
