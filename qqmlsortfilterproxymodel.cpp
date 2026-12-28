@@ -559,7 +559,7 @@ void QQmlSortFilterProxyModel::queueInvalidateProxyRoles()
 void QQmlSortFilterProxyModel::invalidateProxyRoles()
 {
     m_invalidateProxyRolesQueued = false;
-    if (m_completed)
+    if (m_completed && rowCount() > 0)
         Q_EMIT dataChanged(index(0,0), index(rowCount() - 1, columnCount() - 1), m_proxyRoleNumbers);
 }
 

@@ -161,6 +161,47 @@ private Q_SLOTS:
         QCOMPARE(proxy->get(0), QVariantMap({{"w", 2}, {"joined", ""}}));
     }
 
+    void proxyRoleChangeWithoutRows_data()
+    {
+        QTest::addColumn<int>("sourceRows");
+        QTest::newRow("empty source") << 0;
+        QTest::newRow("all rows filtered out") << 3;
+    }
+
+    void proxyRoleChangeWithoutRows()
+    {
+        QFETCH(int, sourceRows);
+
+        TestModel source({"v"});
+        for (int i = 0; i < sourceRows; ++i)
+            source.append({i});
+
+        const auto object = create(R"(
+            SortFilterProxyModel {
+                property string separator: " "
+                sourceModel: source
+                filters: RangeFilter { roleName: "v"; minimumValue: 100 }
+                proxyRoles: JoinRole { name: "joined"; roleNames: ["v", "v"]; separator: root.separator }
+                id: root
+            })", &source);
+        auto* proxy = qobject_cast<QQmlSortFilterProxyModel*>(object.get());
+        QVERIFY(proxy);
+        QCOMPARE(proxy->rowCount(), 0);
+
+        // Fails on a dataChanged with invalid indexes
+        QAbstractItemModelTester tester(proxy, QAbstractItemModelTester::FailureReportingMode::QtTest);
+        SignalRecorder recorder(proxy);
+        proxy->setProperty("separator", "-");
+        QCOMPARE(recorder.events.filter("dataChanged"), QStringList());
+
+        source.append({100});
+        QCOMPARE(proxy->get(0, "joined"), QVariant("100-100"));
+        recorder.events.clear();
+        proxy->setProperty("separator", "+");
+        QCOMPARE(recorder.events.filter("dataChanged"), QStringList({"dataChanged 0-0"}));
+        QCOMPARE(proxy->get(0, "joined"), QVariant("100+100"));
+    }
+
     void randomized_data()
     {
         QTest::addColumn<bool>("delayed");
