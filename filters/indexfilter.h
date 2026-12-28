@@ -2,6 +2,8 @@
 #define INDEXFILTER_H
 
 #include "filter.h"
+#include <QAbstractItemModel>
+#include <QPointer>
 #include <QVariant>
 
 namespace qqsfpm {
@@ -30,8 +32,15 @@ Q_SIGNALS:
     void maximumIndexChanged();
 
 private:
+    void watchRowChanges(QAbstractItemModel* sourceModel);
+    bool dependsOnRowsFrom(int firstRow) const;
+
     QVariant m_minimumIndex;
     QVariant m_maximumIndex;
+    QPointer<QAbstractItemModel> m_sourceModel;
+    QObject* m_rowChangesContext = nullptr;
+    bool m_rowsChanging = false;
+    bool m_invalidateAfterRowChanges = false;
 };
 
 }

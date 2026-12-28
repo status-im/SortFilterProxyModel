@@ -1,8 +1,20 @@
 #include "indexfilter.h"
 #include "qqmlsortfilterproxymodel.h"
+#include <optional>
 #include <utility>
 
 namespace qqsfpm {
+
+namespace {
+
+std::optional<int> toBound(const QVariant& index)
+{
+    bool isValid;
+    const int bound = index.toInt(&isValid);
+    return isValid ? std::optional(bound) : std::nullopt;
+}
+
+}
 
 /*!
     \qmltype IndexFilter
@@ -98,31 +110,66 @@ void IndexFilter::setRange(QVariant minimumIndex, QVariant maximumIndex)
         Q_EMIT minimumIndexChanged();
     if (maximumChanges)
         Q_EMIT maximumIndexChanged();
-    invalidate();
+
+    if (m_rowsChanging)
+        m_invalidateAfterRowChanges = true;
+    else
+        invalidate();
 }
 
 bool IndexFilter::filterRow(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    int sourceRowCount = proxyModel.sourceModel()->rowCount();
-    int sourceRow = sourceIndex.row();
+    // Done here, because it works the same way for a filter of the proxy and for one nested in
+    // another filter, a sorter or a proxy role
+    if (m_sourceModel != proxyModel.sourceModel())
+        const_cast<IndexFilter*>(this)->watchRowChanges(proxyModel.sourceModel());
 
-    bool minimumIsValid;
-    int minimum = m_minimumIndex.toInt(&minimumIsValid);
-    if (minimumIsValid) {
-        int actualMinimum = minimum < 0 ? sourceRowCount + minimum : minimum;
-        if (sourceRow < actualMinimum)
-            return false;
-    }
+    const int rowCount = proxyModel.sourceModel()->rowCount();
+    const auto fromStart = [rowCount] (int bound) { return bound < 0 ? rowCount + bound : bound; };
+    const auto minimum = toBound(m_minimumIndex);
+    const auto maximum = toBound(m_maximumIndex);
+    return (!minimum || sourceIndex.row() >= fromStart(*minimum))
+        && (!maximum || sourceIndex.row() <= fromStart(*maximum));
+}
 
-    bool maximumIsValid;
-    int maximum = m_maximumIndex.toInt(&maximumIsValid);
-    if (maximumIsValid) {
-        int actualMaximum = maximum < 0 ? sourceRowCount + maximum : maximum;
-        if (sourceRow > actualMaximum)
-            return false;
-    }
+// The proxy filters only the added rows, but the rows after an added or removed one change their
+// index, and negative bounds depend on the number of rows. So all rows are filtered again, at the
+// very end of the change:
+// - the proxy has to be up to date by then, and it may be notified after other handlers,
+// - a handler can move the bounds together with the rows. Filtering before or between these two
+//   would remove rows and add them again.
+void IndexFilter::watchRowChanges(QAbstractItemModel* sourceModel)
+{
+    delete m_rowChangesContext;
+    m_rowChangesContext = new QObject(this);
+    m_sourceModel = sourceModel;
+    m_rowsChanging = false;
+    m_invalidateAfterRowChanges = false;
 
-    return true;
+    // The final signal is connected anew for each change, to be the last one to handle it
+    const auto finishAfter = [this, sourceModel] (auto signal) {
+        return [this, sourceModel, signal] (const QModelIndex&, int first) {
+            m_rowsChanging = true;
+            connect(sourceModel, signal, m_rowChangesContext, [this, first] {
+                m_rowsChanging = false;
+                if (std::exchange(m_invalidateAfterRowChanges, false) || dependsOnRowsFrom(first))
+                    invalidate();
+            }, Qt::SingleShotConnection);
+        };
+    };
+    connect(sourceModel, &QAbstractItemModel::rowsAboutToBeInserted,
+            m_rowChangesContext, finishAfter(&QAbstractItemModel::rowsInserted));
+    connect(sourceModel, &QAbstractItemModel::rowsAboutToBeRemoved,
+            m_rowChangesContext, finishAfter(&QAbstractItemModel::rowsRemoved));
+}
+
+// Whether the filter can give different results for the rows from firstRow on
+bool IndexFilter::dependsOnRowsFrom(int firstRow) const
+{
+    const auto minimum = toBound(m_minimumIndex);
+    const auto maximum = toBound(m_maximumIndex);
+    return (minimum && (*minimum < 0 || firstRow < *minimum))
+        || (maximum && (*maximum < 0 || firstRow <= *maximum));
 }
 
 }
