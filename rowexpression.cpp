@@ -285,6 +285,7 @@ RowExpression::~RowExpression() = default;
 void RowExpression::setScript(const QQmlScriptString& script)
 {
     m_script = script;
+    m_negativeResultWarned = false;
     if (m_rolesKnown)
         update();
 }
@@ -392,6 +393,12 @@ bool RowExpression::evaluateBool(bool resultOnError, ExpressionRow& row, Express
     const auto result = evaluate(row, right);
     if (!result)
         return resultOnError;
+
+    const int type = result->typeId();
+    if (right && !m_negativeResultWarned && (type == QMetaType::Int || type == QMetaType::Double) && result->toDouble() < 0) {
+        m_negativeResultWarned = true;
+        warn("The expression returned a negative number. It should return true when the left row is before the right one, otherwise false");
+    }
     if (result->canConvert<bool>())
         return result->toBool();
 
@@ -401,12 +408,17 @@ bool RowExpression::evaluateBool(bool resultOnError, ExpressionRow& row, Express
 
 void RowExpression::warnAboutResult(const char* expectedType) const
 {
+    warn(QByteArray("Can't convert result to ") + expectedType);
+}
+
+void RowExpression::warn(const QByteArray& message) const
+{
     if (const auto state = m_state) {
-        qWarning("%s:%i:%i : Can't convert result to %s",
+        qWarning("%s:%i:%i : %s",
                  state->expression->sourceFile().toUtf8().data(),
                  state->expression->lineNumber(),
                  state->expression->columnNumber(),
-                 expectedType);
+                 message.data());
     }
 }
 

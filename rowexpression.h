@@ -50,6 +50,7 @@ private:
     struct State;
 
     void update();
+    void warn(const QByteArray& message) const;
 
     QObject* m_owner;
     Names m_names;
@@ -57,6 +58,7 @@ private:
     QQmlScriptString m_script;
     QHash<int, QByteArray> m_roles;
     bool m_rolesKnown = false;
+    bool m_negativeResultWarned = false;
     std::shared_ptr<State> m_state;
 };
 

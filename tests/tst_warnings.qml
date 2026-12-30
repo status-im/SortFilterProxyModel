@@ -31,6 +31,23 @@ Item {
     Component { id: joinRole; JoinRole { name: "joined" } }
 
     Component {
+        id: differenceComponent
+        SortFilterProxyModel {
+            sourceModel: listModel
+            sorters: ExpressionSorter { expression: modelLeft.value - modelRight.value }
+        }
+    }
+
+    Component {
+        id: truthyComponent
+        SortFilterProxyModel {
+            sourceModel: listModel
+            // A number where any value but 0 means true
+            sorters: ExpressionSorter { expression: modelRight.value === 3 && modelLeft.value }
+        }
+    }
+
+    Component {
         id: noProxyRolesComponent
         SortFilterProxyModel {
             filters: ValueFilter { roleName: "value"; value: 1 }
@@ -117,6 +134,21 @@ Item {
             compare(values(proxy, data.role), ["a"])
             source.append({ name: "b", value: 1 })
             compare(values(proxy, data.role), ["a", "b"])
+        }
+
+        function test_expressionSorterReturnsNegativeNumber() {
+            ignoreWarning(/tst_warnings.qml:\d+:\d+ : The expression returned a negative number/)
+            failOnWarning(/.?/)
+            const proxy = createTemporaryObject(differenceComponent, root)
+            compare(proxy.count, 3)
+            listModel.setProperty(0, "value", 4)
+            listModel.setProperty(0, "value", 3)
+        }
+
+        function test_expressionSorterReturnsTruthyNumber() {
+            failOnWarning(/.?/)
+            const proxy = createTemporaryObject(truthyComponent, root)
+            compare(values(proxy, "value"), [1, 2, 3])
         }
     }
 }

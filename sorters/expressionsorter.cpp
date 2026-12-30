@@ -32,7 +32,7 @@ namespace qqsfpm {
 
     The \c index of the row is also available through \c modelLeft and \c modelRight.
 
-    The expression should return \c true if the value of the left item is less than the value of the right item, otherwise returns false.
+    The expression should return \c true if the value of the left item is less than the value of the right item, otherwise returns false. A number like the one returned by a compare function of \c Array.sort() is not supported.
 
     A role is read from the source model when the expression uses it. The \c modelLeft and \c modelRight objects are only valid while the expression is evaluated: to keep the data of a row, copy the values, not the object.
 
