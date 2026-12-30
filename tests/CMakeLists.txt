@@ -29,17 +29,20 @@ target_link_libraries(tst_sortfilterproxymodel PRIVATE
 add_test(NAME tst_sortfilterproxymodel COMMAND tst_sortfilterproxymodel)
 set_tests_properties(tst_sortfilterproxymodel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-# C++ tests of the emitted model signals
-add_executable(tst_signals
-    tst_signals.cpp
-    signalrecorder.h
-    testmodel.h
-)
-target_link_libraries(tst_signals PRIVATE
-    SortFilterProxyModel
-    Qt6::Core
-    Qt6::Gui
-    Qt6::Qml
-    Qt6::Test
-)
-add_test(NAME tst_signals COMMAND tst_signals)
+# C++ tests
+foreach(test tst_signals tst_indexfilter tst_expressions tst_sorting)
+    add_executable(${test}
+        ${test}.cpp
+        proxytest.h
+        signalrecorder.h
+        testmodel.h
+    )
+    target_link_libraries(${test} PRIVATE
+        SortFilterProxyModel
+        Qt6::Core
+        Qt6::Gui
+        Qt6::Qml
+        Qt6::Test
+    )
+    add_test(NAME ${test} COMMAND ${test})
+endforeach()
