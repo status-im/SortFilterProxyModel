@@ -44,6 +44,8 @@ public:
     std::optional<QVariant> evaluate(ExpressionRow& row, ExpressionRow* right = nullptr);
     bool evaluateBool(bool resultOnError, ExpressionRow& row, ExpressionRow* right = nullptr);
 
+    void warnAboutResult(const char* expectedType) const;
+
 private:
     struct State;
 

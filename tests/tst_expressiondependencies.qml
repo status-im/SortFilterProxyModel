@@ -41,6 +41,14 @@ Item {
     }
 
     SortFilterProxyModel {
+        id: keySorterModel
+        sourceModel: listModel
+        sorters: KeySorter {
+            key: root.active ? (root.descending ? -model.value : model.value) : 0
+        }
+    }
+
+    SortFilterProxyModel {
         id: roleModel
         sourceModel: listModel
         proxyRoles: ExpressionRole {
@@ -111,6 +119,13 @@ Item {
             compare(values(sorterModel, "value"), [1, 2, 3])
             root.descending = true
             compare(values(sorterModel, "value"), [3, 2, 1])
+        }
+
+        function test_keySorterAfterCondition() {
+            root.active = true
+            compare(values(keySorterModel, "value"), [1, 2, 3])
+            root.descending = true
+            compare(values(keySorterModel, "value"), [3, 2, 1])
         }
 
         function test_roleAfterCondition() {

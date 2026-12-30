@@ -21,6 +21,7 @@ HEADERS += $$PWD/qqmlsortfilterproxymodel.h \
     $$PWD/sorters/rolesorter.h \
     $$PWD/sorters/stringsorter.h \
     $$PWD/sorters/expressionsorter.h \
+    $$PWD/sorters/keysorter.h \
     $$PWD/sorters/sortkeys.h \
     $$PWD/proxyroles/proxyrole.h \
     $$PWD/proxyroles/proxyrolecontainer.h \
@@ -52,6 +53,7 @@ SOURCES += $$PWD/qqmlsortfilterproxymodel.cpp \
     $$PWD/sorters/rolesorter.cpp \
     $$PWD/sorters/stringsorter.cpp \
     $$PWD/sorters/expressionsorter.cpp \
+    $$PWD/sorters/keysorter.cpp \
     $$PWD/sorters/sortersqmltypes.cpp \
     $$PWD/proxyroles/proxyrole.cpp \
     $$PWD/proxyroles/proxyrolecontainer.cpp \

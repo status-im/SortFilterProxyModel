@@ -41,6 +41,7 @@ add_library(SortFilterProxyModel OBJECT
     sorters/rolesorter.cpp
     sorters/stringsorter.cpp
     sorters/expressionsorter.cpp
+    sorters/keysorter.cpp
     sorters/sortersqmltypes.cpp
     proxyroles/proxyrole.cpp
     proxyroles/proxyrolecontainer.cpp

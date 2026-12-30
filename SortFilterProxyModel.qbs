@@ -48,6 +48,8 @@ Group {
         "sorters/expressionsorter.h",
         "sorters/filtersorter.cpp",
         "sorters/filtersorter.h",
+        "sorters/keysorter.cpp",
+        "sorters/keysorter.h",
         "sorters/rolesorter.cpp",
         "sorters/rolesorter.h",
         "sorters/sorter.cpp",

@@ -395,13 +395,19 @@ bool RowExpression::evaluateBool(bool resultOnError, ExpressionRow& row, Express
     if (result->canConvert<bool>())
         return result->toBool();
 
+    warnAboutResult("bool");
+    return resultOnError;
+}
+
+void RowExpression::warnAboutResult(const char* expectedType) const
+{
     if (const auto state = m_state) {
-        qWarning("%s:%i:%i : Can't convert result to bool",
+        qWarning("%s:%i:%i : Can't convert result to %s",
                  state->expression->sourceFile().toUtf8().data(),
                  state->expression->lineNumber(),
-                 state->expression->columnNumber());
+                 state->expression->columnNumber(),
+                 expectedType);
     }
-    return resultOnError;
 }
 
 }

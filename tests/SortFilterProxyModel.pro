@@ -23,6 +23,7 @@ OTHER_FILES += \
     tst_builtins.qml \
     tst_rolesorter.qml \
     tst_stringsorter.qml \
+    tst_keysorter.qml \
     tst_proxyroles.qml \
     tst_joinrole.qml \
     tst_switchrole.qml \

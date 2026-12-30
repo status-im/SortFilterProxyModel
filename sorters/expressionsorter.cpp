@@ -11,6 +11,8 @@ namespace qqsfpm {
     \brief Sorts row with a custom javascript expression.
 
     An ExpressionSorter is a \l Sorter allowing to implement custom sorting based on a javascript expression.
+
+    The expression is evaluated for each comparison of two rows. When the rows can be sorted by a value computed for each of them, \l KeySorter is much faster.
 */
 
 /*!

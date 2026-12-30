@@ -63,6 +63,13 @@ private Q_SLOTS:
         addRows("ExpressionSorter", R"(sorters: ExpressionSorter {
             expression: toggle ? modelLeft.value < modelRight.value : modelLeft.value > modelRight.value
         })", expressionSizes);
+        addRows("KeySorter", R"(sorters: KeySorter { key: toggle ? model.value : -model.value })", sizes);
+        addRows("KeySorter, strings", R"(sorters: KeySorter { key: toggle ? model.name : model.name + " " })", sizes);
+        addRows("3 KeySorters", R"(sorters: [
+            KeySorter { key: toggle ? model.group : -model.group },
+            KeySorter { key: model.value },
+            KeySorter { key: model.id }
+        ])", sizes);
         addRows("ValueFilter", R"(filters: ValueFilter { roleName: "group"; value: toggle ? 0 : 1 })", sizes);
         addRows("RegExpFilter", R"(filters: RegExpFilter { roleName: "name"; pattern: toggle ? "1" : "2" })", sizes);
         addRows("ExpressionFilter", R"(filters: ExpressionFilter { expression: model.value < (toggle ? 400000 : 500000) })", expressionSizes);
@@ -102,16 +109,24 @@ private Q_SLOTS:
         }
     }
 
-    void rowChange_data() { addSizes(); }
+    void rowChange_data()
+    {
+        QTest::addColumn<QByteArray>("sorter");
+        QTest::addColumn<int>("rows");
+        for (const char* sorter : {"RoleSorter { roleName: \"value\" }", "KeySorter { key: model.value }"}) {
+            for (int size : {100, 1000, 10000})
+                QTest::addRow("%s, %d rows", QByteArray(sorter).split(' ').first().constData(), size) << QByteArray(sorter) << size;
+        }
+    }
 
     // Change of the sorted role in one source row
     void rowChange()
     {
+        QFETCH(QByteArray, sorter);
         QFETCH(int, rows);
         createProxy(R"(
             filters: ValueFilter { roleName: "group"; value: 0; inverted: true }
-            sorters: RoleSorter { roleName: "value" }
-        )");
+            sorters: )" + sorter);
 
         QRandomGenerator generator(42);
         int row = 0;
@@ -127,7 +142,7 @@ private Q_SLOTS:
         QTest::addColumn<bool>("move");
         QTest::addColumn<int>("rows");
 
-        for (const char* sorter : {"RoleSorter { roleName: \"value\" }", "StringSorter { roleName: \"name\" }"}) {
+        for (const char* sorter : {"RoleSorter { roleName: \"value\" }", "StringSorter { roleName: \"name\" }", "KeySorter { key: model.value }"}) {
             const QByteArray name = QByteArray(sorter).split(' ').first();
             for (int size : {100, 1000, 10000}) {
                 QTest::addRow("%s, reset, %d rows", name.constData(), size) << QByteArray(sorter) << false << size;
@@ -187,6 +202,7 @@ private Q_SLOTS:
         QTest::newRow("no items") << QByteArray() << 1;
         QTest::newRow("ExpressionFilter") << QByteArray("filters: ExpressionFilter { expression: model.value >= 0 }") << 1;
         QTest::newRow("ExpressionRole") << QByteArray("proxyRoles: ExpressionRole { name: \"computed\"; expression: model.value }") << 1;
+        QTest::newRow("KeySorter") << QByteArray("sorters: KeySorter { key: model.value }") << 1;
     }
 
     // Creation of a proxy, for example in each delegate of a view
