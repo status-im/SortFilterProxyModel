@@ -21,6 +21,8 @@ namespace qqsfpm {
        sorters: RoleSorter { roleName: "lastName" }
     }
     \endcode
+
+    Rows without a value (\c undefined, \c null or \c NaN) are last, or first in descending order.
 */
 
 /*!
@@ -52,10 +54,7 @@ QVariant RoleSorter::sourceData(const QModelIndex& sourceIndex, const QQmlSortFi
 int RoleSorter::compare(const QModelIndex &sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const
 {
     return compareByKey<QVariant>(this, sourceLeft, sourceRight, proxyModel,
-        [&] (const QModelIndex& sourceIndex) { return sourceData(sourceIndex, proxyModel); },
-        [] (const QVariant& left, const QVariant& right) {
-            return qqsfpm::lessThan(left, right) ? -1 : qqsfpm::lessThan(right, left) ? 1 : 0;
-        });
+        [&] (const QModelIndex& sourceIndex) { return sourceData(sourceIndex, proxyModel); }, compareForSorting);
 }
 
 }

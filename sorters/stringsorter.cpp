@@ -20,6 +20,8 @@ namespace qqsfpm {
        sorters: StringSorter { roleName: "lastName" }
     }
     \endcode
+
+    Unlike in \l RoleSorter, rows without a value are sorted like rows with an empty string.
 */
 
 /*!
