@@ -211,15 +211,13 @@ void QQmlSortFilterProxyModel::componentComplete()
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex& sourceIndex, const QString& roleName) const
 {
-    // The source may have got its roles without a reset, then they are not known here yet
-    const int role = m_roleNames.isEmpty() ? roleNames().key(roleName.toUtf8())
-                                           : m_roleIds.value(roleName);
-    return sourceData(sourceIndex, role);
+    // Without a name it is role 0, usually Qt::DisplayRole
+    return sourceData(sourceIndex, roleName.isEmpty() ? 0 : roleToRead(roleName));
 }
 
 QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex &sourceIndex, int role) const
 {
-    if (!sourceModel())
+    if (!sourceModel() || role == -1)
         return {};
 
     QPair<ProxyRole*, QString> proxyRolePair = m_proxyRoleMap[role];
@@ -227,6 +225,18 @@ QVariant QQmlSortFilterProxyModel::sourceData(const QModelIndex &sourceIndex, in
         return proxyRole->roleData(sourceIndex, *this, proxyRolePair.second);
 
     return sourceModel()->data(sourceIndex, role);
+}
+
+int QQmlSortFilterProxyModel::roleToRead(const QString& roleName) const
+{
+    const int role = roleForName(roleName);
+
+    // While a ListModel gets its first row, its roles are not known yet and the signals are blocked
+    if (role == -1 && !roleName.isEmpty() && !signalsBlocked() && !m_unknownRoleNames.contains(roleName)) {
+        m_unknownRoleNames.insert(roleName);
+        qmlWarning(this) << "Unknown role name \"" << roleName << "\"";
+    }
+    return role;
 }
 
 std::shared_ptr<void>& QQmlSortFilterProxyModel::sortKeys(const Sorter* sorter) const

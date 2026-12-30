@@ -3,6 +3,7 @@
 
 #include <QSortFilterProxyModel>
 #include <QQmlParserStatus>
+#include <QSet>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -66,6 +67,8 @@ public:
 
     QVariant sourceData(const QModelIndex& sourceIndex, const QString& roleName) const;
     QVariant sourceData(const QModelIndex& sourceIndex, int role) const;
+    // Like roleForName(), but warns when there is no such role
+    int roleToRead(const QString& roleName) const;
     // For compareByKey(): the SortKeys of the sorter, null at first. The reference is only valid until any
     // other code runs. The keys belong to the proxy, because one sorter can be used by several proxies.
     std::shared_ptr<void>& sortKeys(const Sorter* sorter) const;
@@ -154,6 +157,7 @@ private:
 
     QHash<int, QByteArray> m_roleNames;
     QHash<QString, int> m_roleIds; // the reverse of m_roleNames
+    mutable QSet<QString> m_unknownRoleNames; // the ones with a warning
     QHash<int, QPair<ProxyRole*, QString>> m_proxyRoleMap;
     QVector<int> m_proxyRoleNumbers;
 

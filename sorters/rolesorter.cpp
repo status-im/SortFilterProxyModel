@@ -47,8 +47,7 @@ void RoleSorter::setRoleName(const QString& roleName)
 
 QVariant RoleSorter::sourceData(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    const int role = proxyModel.roleForName(m_roleName);
-    return role == -1 ? QVariant() : proxyModel.sourceData(sourceIndex, role);
+    return proxyModel.sourceData(sourceIndex, proxyModel.roleToRead(m_roleName));
 }
 
 int RoleSorter::compare(const QModelIndex &sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const

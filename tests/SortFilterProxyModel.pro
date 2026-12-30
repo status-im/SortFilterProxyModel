@@ -27,6 +27,7 @@ OTHER_FILES += \
     tst_proxyroles.qml \
     tst_joinrole.qml \
     tst_switchrole.qml \
+    tst_warnings.qml \
     tst_expressiondependencies.qml \
     tst_expressionrole.qml \
     tst_filtercontainerattached.qml \
