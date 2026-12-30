@@ -1,6 +1,5 @@
 #include "expressionsorter.h"
 #include "qqmlsortfilterproxymodel.h"
-#include <QtQml>
 
 namespace qqsfpm {
 
@@ -33,6 +32,8 @@ namespace qqsfpm {
 
     The expression should return \c true if the value of the left item is less than the value of the right item, otherwise returns false.
 
+    A role is read from the source model when the expression uses it. The \c modelLeft and \c modelRight objects are only valid while the expression is evaluated: to keep the data of a row, copy the values, not the object.
+
     This expression is reevaluated for a row every time its model data changes.
     When an external property (not \c index* or in \c model*) the expression depends on changes, the expression is reevaluated for every row of the source model.
     To capture the properties the expression depends on, the expression is first executed with invalid data and each property access is detected by the QML engine.
@@ -51,7 +52,7 @@ void ExpressionSorter::setExpression(const QQmlScriptString& scriptString)
         return;
 
     m_scriptString = scriptString;
-    updateExpression();
+    m_expression.setScript(scriptString);
 
     Q_EMIT expressionChanged();
     invalidate();
@@ -59,89 +60,20 @@ void ExpressionSorter::setExpression(const QQmlScriptString& scriptString)
 
 void ExpressionSorter::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyModel)
 {
-    updateContext(proxyModel);
-}
-
-bool evaluateBoolExpression(QQmlExpression& expression)
-{
-    QVariant variantResult = expression.evaluate();
-    if (expression.hasError()) {
-        qWarning() << expression.error();
-        return false;
-    }
-    if (variantResult.canConvert<bool>()) {
-        return variantResult.toBool();
-    } else {
-        qWarning("%s:%i:%i : Can't convert result to bool",
-                 expression.sourceFile().toUtf8().data(),
-                 expression.lineNumber(),
-                 expression.columnNumber());
-        return false;
-    }
+    m_expression.setRoles(proxyModel.roleNames());
 }
 
 int ExpressionSorter::compare(const QModelIndex& sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const
 {
-    if (!m_scriptString.isEmpty()) {
-        QVariantMap modelLeftMap, modelRightMap;
-        QHash<int, QByteArray> roles = proxyModel.roleNames();
-
-        QQmlContext context(qmlContext(this));
-
-        for (auto it = roles.cbegin(); it != roles.cend(); ++it) {
-            modelLeftMap.insert(it.value(), proxyModel.sourceData(sourceLeft, it.key()));
-            modelRightMap.insert(it.value(), proxyModel.sourceData(sourceRight, it.key()));
-        }
-        modelLeftMap.insert(QStringLiteral("index"), sourceLeft.row());
-        modelRightMap.insert(QStringLiteral("index"), sourceRight.row());
-
-        QQmlExpression expression(m_scriptString, &context);
-
-        context.setContextProperty(QStringLiteral("modelLeft"), modelLeftMap);
-        context.setContextProperty(QStringLiteral("modelRight"), modelRightMap);
-        if (evaluateBoolExpression(expression))
-            return -1;
-
-        context.setContextProperty(QStringLiteral("modelLeft"), modelRightMap);
-        context.setContextProperty(QStringLiteral("modelRight"), modelLeftMap);
-        if (evaluateBoolExpression(expression))
-            return 1;
-    }
+    if (m_scriptString.isEmpty())
+        return 0;
+    ExpressionRow left{proxyModel, sourceLeft};
+    ExpressionRow right{proxyModel, sourceRight};
+    if (m_expression.evaluateBool(false, left, &right))
+        return -1;
+    if (m_expression.evaluateBool(false, right, &left))
+        return 1;
     return 0;
-}
-
-void ExpressionSorter::updateContext(const QQmlSortFilterProxyModel& proxyModel)
-{
-    delete m_context;
-    m_context = new QQmlContext(qmlContext(this), this);
-
-    QVariantMap modelLeftMap, modelRightMap;
-    // what about roles changes ?
-
-    const auto roleNames = proxyModel.roleNames();
-    for (const QByteArray& roleName : roleNames) {
-        modelLeftMap.insert(roleName, QVariant());
-        modelRightMap.insert(roleName, QVariant());
-    }
-    modelLeftMap.insert(QStringLiteral("index"), -1);
-    modelRightMap.insert(QStringLiteral("index"), -1);
-
-    m_context->setContextProperty(QStringLiteral("modelLeft"), modelLeftMap);
-    m_context->setContextProperty(QStringLiteral("modelRight"), modelRightMap);
-
-    updateExpression();
-}
-
-void ExpressionSorter::updateExpression()
-{
-    if (!m_context)
-        return;
-
-    delete m_expression;
-    m_expression = new QQmlExpression(m_scriptString, m_context, nullptr, this);
-    connect(m_expression, &QQmlExpression::valueChanged, this, &ExpressionSorter::invalidate);
-    m_expression->setNotifyOnValueChanged(true);
-    m_expression->evaluate();
 }
 
 }

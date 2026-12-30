@@ -11,6 +11,10 @@ find_package(Qt6 REQUIRED COMPONENTS
     Core
     Qml
 )
+# Since Qt 6.10 private modules are separate packages
+if (Qt6Core_VERSION VERSION_GREATER_EQUAL 6.10)
+    find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
+endif()
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_INCLUDE_CURRENT_DIR ON) # This is to find generated *.moc and *.h files in build dir
@@ -19,6 +23,7 @@ add_library(SortFilterProxyModel OBJECT
     qqmlsortfilterproxymodel.cpp
     qqmlsortfilterproxymodeltypes.cpp
     qvariantlessthan.cpp
+    rowexpression.cpp
     filters/filter.cpp
     filters/filtercontainer.cpp
     filters/rolefilter.cpp
@@ -52,6 +57,7 @@ add_library(SortFilterProxyModel OBJECT
 target_link_libraries(SortFilterProxyModel
     PRIVATE
         Qt::Core
+        Qt::CorePrivate
         Qt::Qml
 )
 

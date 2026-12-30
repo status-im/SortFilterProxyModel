@@ -2,9 +2,8 @@
 #define EXPRESSIONFILTER_H
 
 #include "filter.h"
+#include "rowexpression.h"
 #include <QQmlScriptString>
-
-class QQmlExpression;
 
 namespace qqsfpm {
 
@@ -28,12 +27,8 @@ Q_SIGNALS:
     void expressionChanged();
 
 private:
-    void updateContext(const QQmlSortFilterProxyModel& proxyModel);
-    void updateExpression();
-
     QQmlScriptString m_scriptString;
-    QQmlExpression* m_expression = nullptr;
-    QQmlContext* m_context = nullptr;
+    mutable RowExpression m_expression{this, RowExpression::Model, [this] { invalidate(); }};
 };
 
 }

@@ -1,6 +1,5 @@
 #include "expressionrole.h"
 #include "qqmlsortfilterproxymodel.h"
-#include <QtQml>
 
 namespace qqsfpm {
 
@@ -33,6 +32,8 @@ namespace qqsfpm {
     The data for this role will be the retuned valued of the expression.
     Data for each row is exposed like for a delegate of a QML View.
 
+    A role is read from the source model when the expression uses it. The \c model object is only valid while the expression is evaluated: to keep the data of a row, copy the values, not the object.
+
     This expression is reevaluated for a row every time its model data changes.
     When an external property (not \c index or in \c model) the expression depends on changes, the expression is reevaluated for every row of the source model.
     To capture the properties the expression depends on, the expression is first executed with invalid data and each property access is detected by the QML engine.
@@ -51,7 +52,7 @@ void ExpressionRole::setExpression(const QQmlScriptString& scriptString)
         return;
 
     m_scriptString = scriptString;
-    updateExpression();
+    m_expression.setScript(scriptString);
 
     Q_EMIT expressionChanged();
     invalidate();
@@ -59,71 +60,15 @@ void ExpressionRole::setExpression(const QQmlScriptString& scriptString)
 
 void ExpressionRole::proxyModelCompleted(const QQmlSortFilterProxyModel& proxyModel)
 {
-    updateContext(proxyModel);
+    m_expression.setRoles(proxyModel.roleNames());
 }
 
 QVariant ExpressionRole::data(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel)
 {
-    if (!m_scriptString.isEmpty()) {
-        QVariantMap modelMap;
-        QHash<int, QByteArray> roles = proxyModel.roleNames();
-
-        QQmlContext context(qmlContext(this));
-        auto addToContext = [&] (const QString &name, const QVariant& value) {
-            context.setContextProperty(name, value);
-            modelMap.insert(name, value);
-        };
-
-        for (auto it = roles.cbegin(); it != roles.cend(); ++it)
-            addToContext(it.value(), proxyModel.sourceData(sourceIndex, it.key()));
-        addToContext(QStringLiteral("index"), sourceIndex.row());
-
-        context.setContextProperty(QStringLiteral("model"), modelMap);
-
-        QQmlExpression expression(m_scriptString, &context);
-        QVariant result = expression.evaluate();
-
-        if (expression.hasError()) {
-            qWarning() << expression.error();
-            return true;
-        }
-        return result;
-    }
-    return {};
-}
-
-void ExpressionRole::updateContext(const QQmlSortFilterProxyModel& proxyModel)
-{
-    delete m_context;
-    m_context = new QQmlContext(qmlContext(this), this);
-    // what about roles changes ?
-    QVariantMap modelMap;
-
-    auto addToContext = [&] (const QString &name, const QVariant& value) {
-        m_context->setContextProperty(name, value);
-        modelMap.insert(name, value);
-    };
-
-    const auto roleNames = proxyModel.roleNames();
-    for (const QByteArray& roleName : roleNames)
-        addToContext(roleName, QVariant());
-
-    addToContext(QStringLiteral("index"), -1);
-
-    m_context->setContextProperty(QStringLiteral("model"), modelMap);
-    updateExpression();
-}
-
-void ExpressionRole::updateExpression()
-{
-    if (!m_context)
-        return;
-
-    delete m_expression;
-    m_expression = new QQmlExpression(m_scriptString, m_context, nullptr, this);
-    connect(m_expression, &QQmlExpression::valueChanged, this, &ExpressionRole::invalidate);
-    m_expression->setNotifyOnValueChanged(true);
-    m_expression->evaluate();
+    if (m_scriptString.isEmpty())
+        return {};
+    ExpressionRow row{proxyModel, sourceIndex};
+    return m_expression.evaluate(row).value_or(true);
 }
 
 }

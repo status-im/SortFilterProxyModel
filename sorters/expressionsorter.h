@@ -2,9 +2,8 @@
 #define EXPRESSIONSORTER_H
 
 #include "sorter.h"
+#include "rowexpression.h"
 #include <QQmlScriptString>
-
-class QQmlExpression;
 
 namespace qqsfpm {
 
@@ -30,12 +29,8 @@ protected:
     int compare(const QModelIndex& sourceLeft, const QModelIndex& sourceRight, const QQmlSortFilterProxyModel& proxyModel) const override;
 
 private:
-    void updateContext(const QQmlSortFilterProxyModel& proxyModel);
-    void updateExpression();
-
     QQmlScriptString m_scriptString;
-    QQmlExpression* m_expression = nullptr;
-    QQmlContext* m_context = nullptr;
+    mutable RowExpression m_expression{this, RowExpression::ModelLeftAndRight, [this] { invalidate(); }};
 };
 
 }

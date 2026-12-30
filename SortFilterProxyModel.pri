@@ -1,8 +1,10 @@
+QT += core-private
 INCLUDEPATH += $$PWD
 
 HEADERS += $$PWD/qqmlsortfilterproxymodel.h \
     $$PWD/itemconnections.h \
     $$PWD/qvariantlessthan.h \
+    $$PWD/rowexpression.h \
     $$PWD/filters/filter.h \
     $$PWD/filters/filtercontainer.h \
     $$PWD/filters/rolefilter.h \
@@ -32,6 +34,7 @@ HEADERS += $$PWD/qqmlsortfilterproxymodel.h \
 
 SOURCES += $$PWD/qqmlsortfilterproxymodel.cpp \
     $$PWD/qvariantlessthan.cpp \
+    $$PWD/rowexpression.cpp \
     $$PWD/filters/filter.cpp \
     $$PWD/filters/filtercontainer.cpp \
     $$PWD/filters/rolefilter.cpp \

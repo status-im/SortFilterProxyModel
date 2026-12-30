@@ -2,9 +2,8 @@
 #define EXPRESSIONROLE_H
 
 #include "singlerole.h"
+#include "rowexpression.h"
 #include <QQmlScriptString>
-
-class QQmlExpression;
 
 namespace qqsfpm {
 
@@ -26,12 +25,9 @@ Q_SIGNALS:
 
 private:
     QVariant data(const QModelIndex& sourceIndex, const QQmlSortFilterProxyModel& proxyModel) override;
-    void updateContext(const QQmlSortFilterProxyModel& proxyModel);
-    void updateExpression();
 
     QQmlScriptString m_scriptString;
-    QQmlExpression* m_expression = nullptr;
-    QQmlContext* m_context = nullptr;
+    RowExpression m_expression{this, RowExpression::Model, [this] { invalidate(); }};
 };
 
 }

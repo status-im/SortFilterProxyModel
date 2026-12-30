@@ -64,6 +64,8 @@ Group {
         "qqmlsortfilterproxymodeltypes.cpp",
         "qqmlsortfilterproxymodeltypes.h",
         "qvariantlessthan.cpp",
-        "qvariantlessthan.h"
+        "qvariantlessthan.h",
+        "rowexpression.cpp",
+        "rowexpression.h"
     ]
 }

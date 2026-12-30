@@ -16,6 +16,9 @@ Install
    * `CMake` add $<TARGET_OBJECTS:SortFilterProxyModel> to the sources of your executable target in your cmake project
 3. `import SortFilterProxyModel` to use this library in your QML files
 
+The library uses private headers of Qt Core. Some Linux distributions have them in a separate package,
+for example `qt6-base-private-dev`.
+
 Sample Usage
 ------------
 

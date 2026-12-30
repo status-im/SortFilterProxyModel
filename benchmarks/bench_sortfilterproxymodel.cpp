@@ -160,6 +160,7 @@ private Q_SLOTS:
         QTest::addColumn<int>("rows");
         QTest::newRow("source role, 1000 rows") << QByteArray("value") << 1000;
         QTest::newRow("JoinRole, 1000 rows") << QByteArray("joined") << 1000;
+        QTest::newRow("ExpressionRole, 1000 rows") << QByteArray("computed") << 1000;
     }
 
     // Reading of one role of all rows
@@ -167,12 +168,34 @@ private Q_SLOTS:
     {
         QFETCH(QByteArray, role);
         QFETCH(int, rows);
-        createProxy(R"(proxyRoles: JoinRole { name: "joined"; roleNames: ["name", "group"] })");
+        createProxy(R"(proxyRoles: [
+            JoinRole { name: "joined"; roleNames: ["name", "group"] },
+            ExpressionRole { name: "computed"; expression: model.value }
+        ])");
 
         const int roleId = m_proxy->roleNames().key(role);
         QBENCHMARK {
             for (int i = 0; i < rows; ++i)
                 m_proxy->index(i, 0).data(roleId);
+        }
+    }
+
+    void creation_data()
+    {
+        QTest::addColumn<QByteArray>("items");
+        QTest::addColumn<int>("rows");
+        QTest::newRow("no items") << QByteArray() << 1;
+        QTest::newRow("ExpressionFilter") << QByteArray("filters: ExpressionFilter { expression: model.value >= 0 }") << 1;
+        QTest::newRow("ExpressionRole") << QByteArray("proxyRoles: ExpressionRole { name: \"computed\"; expression: model.value }") << 1;
+    }
+
+    // Creation of a proxy, for example in each delegate of a view
+    void creation()
+    {
+        QFETCH(QByteArray, items);
+        createProxy(items);
+        QBENCHMARK {
+            std::unique_ptr<QObject> proxy(m_component->create());
         }
     }
 
@@ -187,20 +210,21 @@ private:
     void createProxy(const QByteArray& items)
     {
         m_engine.rootContext()->setContextProperty("source", m_source.get());
-        QQmlComponent component(&m_engine);
-        component.setData(R"(
+        m_component = std::make_unique<QQmlComponent>(&m_engine);
+        m_component->setData(R"(
             import SortFilterProxyModel
             SortFilterProxyModel {
                 property bool toggle: false
                 sourceModel: source
                 )" + items + "}", {});
-        m_proxy.reset(qobject_cast<QQmlSortFilterProxyModel*>(component.create()));
-        QVERIFY2(m_proxy, qPrintable(component.errorString()));
+        m_proxy.reset(qobject_cast<QQmlSortFilterProxyModel*>(m_component->create()));
+        QVERIFY2(m_proxy, qPrintable(m_component->errorString()));
         QVERIFY(m_proxy->rowCount() > 0);
     }
 
     QQmlEngine m_engine;
     std::unique_ptr<TestModel> m_source;
+    std::unique_ptr<QQmlComponent> m_component;
     std::unique_ptr<QQmlSortFilterProxyModel> m_proxy;
 };
 
