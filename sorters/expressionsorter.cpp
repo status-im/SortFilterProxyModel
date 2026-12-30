@@ -36,10 +36,10 @@ namespace qqsfpm {
 
     This expression is reevaluated for a row every time its model data changes.
     When an external property (not \c index* or in \c model*) the expression depends on changes, the expression is reevaluated for every row of the source model.
-    To capture the properties the expression depends on, the expression is first executed with invalid data and each property access is detected by the QML engine.
-    This means that if a property is not accessed because of a conditional, it won't be captured and the expression won't be reevaluted when this property changes.
+    To capture the properties the expression depends on, the expression is also executed with invalid data, first and after every change of these properties, and each property access is detected by the QML engine.
+    This means that if a property is not accessed because of a condition on the data of the row, it might not be captured and the expression won't be reevaluated when this property changes.
 
-    A workaround to this problem is to access all the properties the expressions depends unconditionally at the beggining of the expression.
+    A workaround to this problem is to access such properties unconditionally at the beginning of the expression.
 */
 const QQmlScriptString& ExpressionSorter::expression() const
 {

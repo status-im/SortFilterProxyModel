@@ -241,6 +241,7 @@ struct RowExpression::State
     std::unique_ptr<QQmlContext> rowContext; // only when there are hidden names
     std::unique_ptr<QQmlExpression> tracker; // evaluated without a row, notifies about changes
     std::unique_ptr<QQmlExpression> expression; // evaluated for the rows
+    bool tracking = false;
 
     // Makes the rows current until the returned guard is destroyed: reading a role
     // can evaluate another expression, or this one again
@@ -260,6 +261,17 @@ struct RowExpression::State
     {
         for (const auto& name : hiddenNames)
             target->setContextProperty(name.second, access->rows[0].value(name.first));
+    }
+
+    // Finds the properties that the expression uses now
+    void track()
+    {
+        if (!access || tracking) // tracking: the expression changes a property that it uses
+            return;
+        tracking = true;
+        const auto guard = enter(nullptr, nullptr);
+        tracker->evaluate();
+        tracking = false;
     }
 };
 
@@ -330,13 +342,18 @@ void RowExpression::update()
         state->rowContext = createContext();
 
     state->tracker = std::make_unique<QQmlExpression>(m_script, state->context.get());
-    QObject::connect(state->tracker.get(), &QQmlExpression::valueChanged, m_owner, m_changed);
+    QObject::connect(state->tracker.get(), &QQmlExpression::valueChanged, m_owner, [this] {
+        // With the new value the expression can use other properties, for example after a condition
+        if (const auto state = m_state) // a copy, the expression can cause an update
+            state->track();
+        m_changed();
+    });
     state->tracker->setNotifyOnValueChanged(true);
     state->expression = std::make_unique<QQmlExpression>(
         m_script, state->rowContext ? state->rowContext.get() : state->context.get());
 
     m_state = state;
-    state->tracker->evaluate();
+    state->track();
 }
 
 std::optional<QVariant> RowExpression::evaluate(ExpressionRow& row, ExpressionRow* right)

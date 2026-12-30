@@ -133,10 +133,10 @@ Item {
             testFilterProxyModel.foo = 0;
             testFilterProxyModel.foo = 1;
             compare(testFilterProxyModel.count, 0);
-            compare(expressionFilter.w.count, 0);
+            compare(expressionFilter.w.count, 2); // once per change, to capture the used properties
             wait(0);
             compare(testFilterProxyModel.count, 1);
-            compare(expressionFilter.w.count, 1);
+            compare(expressionFilter.w.count, 3);
         }
 
         function test_directSorters() {
@@ -163,10 +163,10 @@ Item {
             testSorterProxyModel.foo = true;
             testSorterProxyModel.foo = false;
             compare(testSorterProxyModel.get(0).role1, 1);
-            compare(expressionSorter.w.count, 0);
+            compare(expressionSorter.w.count, 3); // once per change, to capture the used properties
             wait(0);
             compare(testSorterProxyModel.get(0).role1, 2);
-            compare(expressionSorter.w.count, 2);
+            compare(expressionSorter.w.count, 5);
         }
 
         function test_proxyRoles() {
@@ -181,7 +181,7 @@ Item {
             testRolesProxyModel.foo = false;
             compare(instantiator.object.foo, false);
             compare(dataChangedSpy.count, 3);
-            var notDelayedCount = expressionRole.w.count; // why is it 12 and not just 3 ?
+            var notDelayedCount = expressionRole.w.count; // why is it 13 and not just 4 ?
             wait(0);
             compare(instantiator.object.foo, false);
             compare(dataChangedSpy.count, 3);
@@ -198,11 +198,11 @@ Item {
             testRolesProxyModel.foo = true;
             compare(instantiator.object.foo, false);
             compare(dataChangedSpy.count, 0);
-            compare(expressionRole.w.count, 0);
+            compare(expressionRole.w.count, 3); // once per change, to capture the used properties
             wait(0);
             compare(instantiator.object.foo, true);
             compare(dataChangedSpy.count, 1);
-            var expectedDelayedCount = notDelayedCount / 3;
+            var expectedDelayedCount = 3 + (notDelayedCount - 1) / 3;
             compare(expressionRole.w.count, expectedDelayedCount);
         }
     }
